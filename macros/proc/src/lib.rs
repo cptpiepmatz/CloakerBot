@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 
+mod commands_register;
 mod env;
 mod markdown;
 mod require;
@@ -28,6 +29,15 @@ fn defer(input: TokenStream, f: impl Fn(TokenStream2) -> syn::Result<TokenStream
         Err(err) => err.into_compile_error()
     };
     TokenStream::from(output)
+}
+
+/// Derives command registration support for a struct with named fields.
+///
+/// Currently validates the input shape only; registration code generation is
+/// not implemented yet.
+#[proc_macro_derive(CommandsRegister)]
+pub fn commands_register(input: TokenStream) -> TokenStream {
+    defer(input, commands_register::derive)
 }
 
 macro_rules! defer_macros {
