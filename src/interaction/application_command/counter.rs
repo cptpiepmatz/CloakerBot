@@ -2,15 +2,15 @@ use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::sync::LazyLock;
 
+use infra::discord::command::Command;
 use thiserror::Error;
 use twilight_mention::Mention;
 use twilight_mention::fmt::{CommandMention, MentionFormat};
-use twilight_model::application::command::{Command, CommandType};
+use twilight_model::application::command::CommandType;
 use twilight_model::application::interaction::application_command::CommandData;
 use twilight_model::application::interaction::{Interaction, InteractionContextType};
 use twilight_model::id::Id;
 use twilight_model::id::marker::CommandMarker;
-use twilight_util::builder::command::CommandBuilder;
 
 use super::COMMANDS_REGISTER;
 use crate::assets::templates;
@@ -20,37 +20,81 @@ use crate::interaction::application_command::{
 use crate::interaction::{application_command, defer};
 use crate::takedown;
 
-pub const NAME: &str = "counter";
-pub const DESCRIPTION: &str = "Counter an incoming takedown.";
 pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.counter);
-pub static MENTION: LazyLock<MentionFormat<CommandMention>> = macros::command_mention![command];
+pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
+    macros::command_mention![command CounterCommand];
 
 pub struct CounterCommand;
 
-impl TryFrom<&CommandData> for CounterCommand {
-    type Error = TryFromInteractionError;
+impl Command<1> for CounterCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
 
-    fn try_from(_value: &CommandData) -> Result<Self, Self::Error> {
+    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
+    const DESCRIPTION: &str = "Counter an incoming takedown.";
+    const NAME: &str = "counter";
+
+    async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
+        let guild_id = interaction.guild_id.ok_or(CounterActionError::NotInGuild)?;
+        let author_id = interaction.author_id().ok_or(CounterActionError::NoAuthor)?;
+        let result = takedown::counter::counter(guild_id, author_id);
+        defer::ephemeral(&interaction).await?;
+
+        let content = match result {
+            Ok(target_id) => templates::counter::success(
+                target_id.mention(),
+                crate::assets::QUOTES.counter.success
+            )
+            .to_string(),
+            Err(()) => templates::counter::miss(crate::assets::QUOTES.counter.miss).to_string()
+        };
+
+        application_command::update_defer_msg(&interaction, &content).await?;
+
+        Ok(())
+    }
+
+    fn parse_data(_data: CommandData) -> Result<Self, Self::ParseError> {
         Ok(CounterCommand)
     }
 }
 
-pub fn chat_input() -> Command {
-    CommandBuilder::new(NAME, DESCRIPTION, CommandType::ChatInput)
-        .contexts([InteractionContextType::Guild])
-        .build()
+pub struct CounterUserCommand(CounterCommand);
+
+impl Command<1> for CounterUserCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
+
+    const COMMAND_TYPE: CommandType = CommandType::User;
+    const CONTEXTS: Option<[InteractionContextType; 1]> = CounterCommand::CONTEXTS;
+    const NAME: &str = CounterCommand::NAME;
+
+    async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
+        self.0.action(interaction).await
+    }
+
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError> {
+        CounterCommand::parse_data(data).map(Self)
+    }
 }
 
-pub fn user_context_menu() -> Command {
-    CommandBuilder::new(NAME, "", CommandType::User)
-        .contexts([InteractionContextType::Guild])
-        .build()
-}
+pub struct CounterMessageCommand(CounterCommand);
 
-pub fn message_context_menu() -> Command {
-    CommandBuilder::new(NAME, "", CommandType::Message)
-        .contexts([InteractionContextType::Guild])
-        .build()
+impl Command<1> for CounterMessageCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
+
+    const COMMAND_TYPE: CommandType = CommandType::Message;
+    const CONTEXTS: Option<[InteractionContextType; 1]> = CounterCommand::CONTEXTS;
+    const NAME: &str = CounterCommand::NAME;
+
+    async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
+        self.0.action(interaction).await
+    }
+
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError> {
+        CounterCommand::parse_data(data).map(Self)
+    }
 }
 
 #[derive(Debug, Error)]
@@ -60,26 +104,4 @@ pub enum CounterActionError {
 
     #[error("no author found")]
     NoAuthor
-}
-
-pub async fn action(
-    interaction: Interaction,
-    _command: CounterCommand
-) -> Result<(), HandleApplicationCommandError> {
-    let guild_id = interaction.guild_id.ok_or(CounterActionError::NotInGuild)?;
-    let author_id = interaction.author_id().ok_or(CounterActionError::NoAuthor)?;
-    let result = takedown::counter::counter(guild_id, author_id);
-    defer::ephemeral(&interaction).await?;
-
-    let content = match result {
-        Ok(target_id) => {
-            templates::counter::success(target_id.mention(), crate::assets::QUOTES.counter.success)
-                .to_string()
-        }
-        Err(()) => templates::counter::miss(crate::assets::QUOTES.counter.miss).to_string()
-    };
-
-    application_command::update_defer_msg(&interaction, &content).await?;
-
-    Ok(())
 }

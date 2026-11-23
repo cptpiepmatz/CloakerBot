@@ -1,10 +1,13 @@
 #[macro_export]
 macro_rules! command_mention {
-    (command) => {{
+    (command $command:ty) => {{
         use ::twilight_mention::Mention;
         ::std::sync::LazyLock::new(|| {
-            ::twilight_mention::fmt::CommandMention::Command { id: *ID, name: NAME.to_string() }
-                .mention()
+            ::twilight_mention::fmt::CommandMention::Command {
+                id: *ID,
+                name: <$command>::NAME.to_string()
+            }
+            .mention()
         })
     }};
 

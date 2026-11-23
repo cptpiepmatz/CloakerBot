@@ -5,11 +5,14 @@ use std::sync::LazyLock;
 
 use derive_more::From;
 use infra::diagnostics::panic::ExpectReport;
+use infra::discord::command::Command as BotCommand;
 use twilight_http::client::InteractionClient;
 use twilight_http::error::Error as TwilightHttpError;
 use twilight_http::response::DeserializeBodyError;
 use twilight_model::application::command::{Command, CommandType};
-use twilight_model::application::interaction::application_command::CommandOptionValue;
+use twilight_model::application::interaction::application_command::{
+    CommandData, CommandOptionValue
+};
 use twilight_model::application::interaction::{Interaction, InteractionData};
 use twilight_model::id::Id;
 use twilight_model::id::marker::CommandMarker;
@@ -17,9 +20,13 @@ use twilight_util::builder::embed::EmbedBuilder;
 use twilight_validate::embed::EmbedValidationError;
 use twilight_validate::message::MessageValidationError;
 
-use crate::interaction::application_command::cloaker::{CloakerActionError, CloakerCommand};
-use crate::interaction::application_command::config::ConfigActionError;
-use crate::interaction::application_command::counter::{CounterActionError, CounterCommand};
+use crate::interaction::application_command::cloaker::{
+    CloakerActionError, CloakerCommand, CloakerMessageCommand, CloakerUserCommand
+};
+use crate::interaction::application_command::config::{ConfigActionError, ConfigCommand};
+use crate::interaction::application_command::counter::{
+    CounterActionError, CounterCommand, CounterMessageCommand, CounterUserCommand
+};
 use crate::interaction::application_command::help::HelpCommand;
 use crate::interaction::application_command::ranks::{RanksActionError, RanksCommand};
 use crate::interaction::{DeferError, HandleInteractionError};
@@ -30,34 +37,6 @@ pub(super) mod config;
 pub(super) mod counter;
 pub(super) mod help;
 pub(super) mod ranks;
-
-enum ApplicationCommand {
-    Cloaker(CloakerCommand),
-    Config,
-    Counter(CounterCommand),
-    Help(HelpCommand),
-    Ranks(RanksCommand)
-}
-
-impl TryFrom<&Interaction> for ApplicationCommand {
-    type Error = TryFromInteractionError;
-
-    fn try_from(interaction: &Interaction) -> Result<Self, Self::Error> {
-        let Some(InteractionData::ApplicationCommand(data)) = &interaction.data
-        else {
-            return Err(TryFromInteractionError::NoApplicationCommand);
-        };
-
-        match data.name.as_str() {
-            cloaker::NAME => Ok(Self::Cloaker(CloakerCommand::try_from(data.as_ref())?)),
-            config::NAME => Ok(Self::Config),
-            counter::NAME => Ok(Self::Counter(CounterCommand::try_from(data.as_ref())?)),
-            help::NAME => Ok(Self::Help(HelpCommand::try_from(data.as_ref())?)),
-            ranks::NAME => Ok(Self::Ranks(RanksCommand::try_from(data.as_ref())?)),
-            _ => Err(TryFromInteractionError::UnknownCommandName { name: data.name.clone() })
-        }
-    }
-}
 
 #[derive(Debug)]
 pub enum TryFromInteractionError {
@@ -123,15 +102,15 @@ pub static COMMANDS_REGISTER: LazyLock<CommandsRegister> = LazyLock::new(|| {
                 Result::<_, RegisterCommandsError>::Ok(
                     client
                         .set_global_commands(&[
-                            cloaker::chat_input(),
-                            cloaker::user_context_menu(),
-                            cloaker::message_context_menu(),
-                            counter::chat_input(),
-                            counter::user_context_menu(),
-                            counter::message_context_menu(),
-                            config::chat_input(),
-                            ranks::chat_input(),
-                            help::chat_input()
+                            CloakerCommand::as_twilight_command(),
+                            CloakerUserCommand::as_twilight_command(),
+                            CloakerMessageCommand::as_twilight_command(),
+                            CounterCommand::as_twilight_command(),
+                            CounterUserCommand::as_twilight_command(),
+                            CounterMessageCommand::as_twilight_command(),
+                            ConfigCommand::as_twilight_command(),
+                            RanksCommand::as_twilight_command(),
+                            HelpCommand::as_twilight_command()
                         ])
                         .await?
                         .models()
@@ -167,11 +146,11 @@ pub static COMMANDS_REGISTER: LazyLock<CommandsRegister> = LazyLock::new(|| {
         }
 
         match (command_name, command.id) {
-            (config::NAME, id @ Some(_)) => config = id,
-            (cloaker::NAME, id @ Some(_)) => cloaker = id,
-            (counter::NAME, id @ Some(_)) => counter = id,
-            (help::NAME, id @ Some(_)) => help = id,
-            (ranks::NAME, id @ Some(_)) => ranks = id,
+            (ConfigCommand::NAME, id @ Some(_)) => config = id,
+            (CloakerCommand::NAME, id @ Some(_)) => cloaker = id,
+            (CounterCommand::NAME, id @ Some(_)) => counter = id,
+            (HelpCommand::NAME, id @ Some(_)) => help = id,
+            (RanksCommand::NAME, id @ Some(_)) => ranks = id,
             _ => {}
         }
     }
@@ -206,15 +185,58 @@ pub enum HandleApplicationCommandError {
 }
 
 pub async fn handle_application_command(
-    interaction: Interaction
+    mut interaction: Interaction
 ) -> Result<(), HandleApplicationCommandError> {
-    match ApplicationCommand::try_from(&interaction)? {
-        ApplicationCommand::Cloaker(command) => cloaker::action(interaction, command).await,
-        ApplicationCommand::Config => config::action(interaction).await,
-        ApplicationCommand::Counter(command) => counter::action(interaction, command).await,
-        ApplicationCommand::Help(command) => help::action(interaction, command).await,
-        ApplicationCommand::Ranks(command) => ranks::action(interaction, command).await
+    let Some(InteractionData::ApplicationCommand(data)) = interaction.data.take()
+    else {
+        return Err(TryFromInteractionError::NoApplicationCommand.into());
+    };
+
+    match (data.name.as_str(), data.kind) {
+        (CloakerUserCommand::NAME, CommandType::User) => {
+            run_command::<CloakerUserCommand>(interaction, *data).await
+        }
+        (CloakerMessageCommand::NAME, CommandType::Message) => {
+            run_command::<CloakerMessageCommand>(interaction, *data).await
+        }
+        (CounterUserCommand::NAME, CommandType::User) => {
+            run_command::<CounterUserCommand>(interaction, *data).await
+        }
+        (CounterMessageCommand::NAME, CommandType::Message) => {
+            run_command::<CounterMessageCommand>(interaction, *data).await
+        }
+        (CloakerCommand::NAME, CommandType::ChatInput) => {
+            run_command::<CloakerCommand>(interaction, *data).await
+        }
+        (ConfigCommand::NAME, CommandType::ChatInput) => {
+            run_command::<ConfigCommand>(interaction, *data).await
+        }
+        (CounterCommand::NAME, CommandType::ChatInput) => {
+            run_command::<CounterCommand>(interaction, *data).await
+        }
+        (HelpCommand::NAME, CommandType::ChatInput) => {
+            run_command::<HelpCommand>(interaction, *data).await
+        }
+        (RanksCommand::NAME, CommandType::ChatInput) => {
+            run_command::<RanksCommand>(interaction, *data).await
+        }
+        _ => Err(TryFromInteractionError::UnknownCommandName { name: data.name }.into())
     }
+}
+
+async fn run_command<C>(
+    interaction: Interaction,
+    data: CommandData
+) -> Result<(), HandleApplicationCommandError>
+where
+    C: BotCommand<
+            1,
+            ParseError = TryFromInteractionError,
+            ActionError = HandleApplicationCommandError
+        >
+{
+    let data = C::parse_data(data)?;
+    data.action(interaction).await
 }
 
 #[derive(Debug, From)]

@@ -1,9 +1,10 @@
 use std::sync::LazyLock;
 
+use infra::discord::command::Command;
 use thiserror::Error;
 use twilight_mention::Mention;
 use twilight_mention::fmt::{CommandMention, MentionFormat};
-use twilight_model::application::command::{Command, CommandType};
+use twilight_model::application::interaction::application_command::CommandData;
 use twilight_model::application::interaction::{Interaction, InteractionContextType};
 use twilight_model::channel::message::component::{
     Button, ButtonStyle, Section, Separator, SeparatorSpacingSize, TextDisplay
@@ -14,23 +15,16 @@ use twilight_model::http::interaction::{InteractionResponse, InteractionResponse
 use twilight_model::id::Id;
 use twilight_model::id::marker::CommandMarker;
 use twilight_util::builder::InteractionResponseDataBuilder;
-use twilight_util::builder::command::CommandBuilder;
 
-use super::{COMMANDS_REGISTER, HandleApplicationCommandError};
+use super::{COMMANDS_REGISTER, HandleApplicationCommandError, TryFromInteractionError};
 use crate::interaction::message_component::custom_id::MessageComponentCustomId;
 use crate::{APPLICATION_ID, BOT_USER_ID, STATE};
 
-pub const NAME: &str = "config";
-pub const DESCRIPTION: &str = "Configure the CloakerBot.";
 pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.config);
-pub static MENTION: LazyLock<MentionFormat<CommandMention>> = macros::command_mention![command];
+pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
+    macros::command_mention![command ConfigCommand];
 
-pub fn chat_input() -> Command {
-    CommandBuilder::new(NAME, DESCRIPTION, CommandType::ChatInput)
-        .default_member_permissions(Permissions::MANAGE_GUILD)
-        .contexts([InteractionContextType::Guild])
-        .build()
-}
+pub struct ConfigCommand;
 
 #[derive(Debug, Error)]
 pub enum ConfigActionError {
@@ -58,76 +52,91 @@ fn section(title: &str, description: &str, custom_id: MessageComponentCustomId) 
     })
 }
 
-pub async fn action(interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
-    interaction.guild_id.ok_or(ConfigActionError::NotInGuild)?;
-    use MessageComponentCustomId as Id;
-    let data = InteractionResponseDataBuilder::new()
-        .flags(MessageFlags::EPHEMERAL | MessageFlags::IS_COMPONENTS_V2)
-        .components([
-            Component::TextDisplay(TextDisplay {
-                id: None,
-                content: crate::assets::templates::config::menu(BOT_USER_ID.mention()).to_string()
-            }),
-            Component::Separator(Separator {
-                id: None,
-                divider: Some(true),
-                spacing: Some(SeparatorSpacingSize::Large)
-            }),
-            section(
-                "🪤 Danger Zones",
-                "Choose voice channels that trigger a takedown when joined.",
-                Id::ConfigOpenDangerZones
-            ),
-            Component::Separator(Separator {
-                id: None,
-                divider: Some(true),
-                spacing: Some(SeparatorSpacingSize::Large)
-            }),
-            section(
-                "📝 Log Channel",
-                "Choose where takedown logs and updates are posted.",
-                Id::ConfigOpenLogChannel
-            ),
-            Component::Separator(Separator {
-                id: None,
-                divider: Some(true),
-                spacing: Some(SeparatorSpacingSize::Large)
-            }),
-            section(
-                "🛡️ Immunity",
-                "Choose roles protected from general and random takedowns, including silent \
-                 immunity.",
-                Id::ConfigOpenImmunity
-            ),
-            Component::Separator(Separator {
-                id: None,
-                divider: Some(true),
-                spacing: Some(SeparatorSpacingSize::Large)
-            }),
-            section(
-                "💫 Random Takedowns",
-                "Enable or disable random takedowns and set their timing.",
-                Id::ConfigOpenRandom
-            ),
-            Component::Separator(Separator {
-                id: None,
-                divider: Some(true),
-                spacing: Some(SeparatorSpacingSize::Large)
-            }),
-            section(
-                "🤖 Target Bots",
-                "Choose whether bots can be targeted by takedowns, including random takedowns.",
-                Id::ConfigOpenTargetBots
-            )
-        ])
-        .build();
-    STATE
-        .discord_client
-        .interaction(APPLICATION_ID)
-        .create_response(interaction.id, &interaction.token, &InteractionResponse {
-            kind: InteractionResponseType::ChannelMessageWithSource,
-            data: Some(data)
-        })
-        .await?;
-    Ok(())
+impl Command<1> for ConfigCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
+
+    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
+    const DEFAULT_PERMISSIONS: Option<Permissions> = Some(Permissions::MANAGE_GUILD);
+    const DESCRIPTION: &str = "Configure the CloakerBot.";
+    const NAME: &str = "config";
+
+    async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
+        interaction.guild_id.ok_or(ConfigActionError::NotInGuild)?;
+        use MessageComponentCustomId as Id;
+        let data = InteractionResponseDataBuilder::new()
+            .flags(MessageFlags::EPHEMERAL | MessageFlags::IS_COMPONENTS_V2)
+            .components([
+                Component::TextDisplay(TextDisplay {
+                    id: None,
+                    content: crate::assets::templates::config::menu(BOT_USER_ID.mention())
+                        .to_string()
+                }),
+                Component::Separator(Separator {
+                    id: None,
+                    divider: Some(true),
+                    spacing: Some(SeparatorSpacingSize::Large)
+                }),
+                section(
+                    "🪤 Danger Zones",
+                    "Choose voice channels that trigger a takedown when joined.",
+                    Id::ConfigOpenDangerZones
+                ),
+                Component::Separator(Separator {
+                    id: None,
+                    divider: Some(true),
+                    spacing: Some(SeparatorSpacingSize::Large)
+                }),
+                section(
+                    "📝 Log Channel",
+                    "Choose where takedown logs and updates are posted.",
+                    Id::ConfigOpenLogChannel
+                ),
+                Component::Separator(Separator {
+                    id: None,
+                    divider: Some(true),
+                    spacing: Some(SeparatorSpacingSize::Large)
+                }),
+                section(
+                    "🛡️ Immunity",
+                    "Choose roles protected from general and random takedowns, including silent \
+                     immunity.",
+                    Id::ConfigOpenImmunity
+                ),
+                Component::Separator(Separator {
+                    id: None,
+                    divider: Some(true),
+                    spacing: Some(SeparatorSpacingSize::Large)
+                }),
+                section(
+                    "💫 Random Takedowns",
+                    "Enable or disable random takedowns and set their timing.",
+                    Id::ConfigOpenRandom
+                ),
+                Component::Separator(Separator {
+                    id: None,
+                    divider: Some(true),
+                    spacing: Some(SeparatorSpacingSize::Large)
+                }),
+                section(
+                    "🤖 Target Bots",
+                    "Choose whether bots can be targeted by takedowns, including random takedowns.",
+                    Id::ConfigOpenTargetBots
+                )
+            ])
+            .build();
+        STATE
+            .discord_client
+            .interaction(APPLICATION_ID)
+            .create_response(interaction.id, &interaction.token, &InteractionResponse {
+                kind: InteractionResponseType::ChannelMessageWithSource,
+                data: Some(data)
+            })
+            .await?;
+        Ok(())
+    }
+
+    fn parse_data(_data: CommandData) -> Result<Self, Self::ParseError> {
+        Ok(Self)
+    }
 }

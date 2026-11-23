@@ -2,10 +2,11 @@ use std::fmt::Display;
 use std::sync::LazyLock;
 
 use derive_more::From;
+use infra::discord::command::Command;
 use thiserror::Error;
 use twilight_mention::Mention;
 use twilight_mention::fmt::{CommandMention, MentionFormat};
-use twilight_model::application::command::{Command, CommandType};
+use twilight_model::application::command::CommandOption;
 use twilight_model::application::interaction::application_command::{
     CommandData, CommandDataOption, CommandOptionValue
 };
@@ -18,7 +19,7 @@ use twilight_model::guild::Member;
 use twilight_model::http::attachment::Attachment;
 use twilight_model::id::Id;
 use twilight_model::id::marker::{CommandMarker, GuildMarker, UserMarker};
-use twilight_util::builder::command::{CommandBuilder, UserBuilder};
+use twilight_util::builder::command::UserBuilder;
 
 use super::COMMANDS_REGISTER;
 use crate::assets::graphics::user_rank::BANNER;
@@ -30,36 +31,44 @@ use crate::interaction::defer;
 use crate::ranks::{self, Badges, CalculateRanksError, Ranks, Stats, Times};
 use crate::{APPLICATION_ID, STATE};
 
-pub const NAME: &str = "ranks";
-pub const DESCRIPTION: &str = "Show off your takedown stats in a rank profile.";
 pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.ranks);
-pub static MENTION: LazyLock<MentionFormat<CommandMention>> = macros::command_mention![command];
+pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
+    macros::command_mention![command RanksCommand];
 
 #[derive(Debug)]
 pub struct RanksCommand {
     user_id: Option<Id<UserMarker>>
 }
 
-impl TryFrom<&CommandData> for RanksCommand {
-    type Error = TryFromInteractionError;
+impl Command<1> for RanksCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
 
-    fn try_from(data: &CommandData) -> Result<Self, Self::Error> {
+    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
+    const DESCRIPTION: &str = "Show off your takedown stats in a rank profile.";
+    const NAME: &str = "ranks";
+
+    fn options() -> Vec<CommandOption> {
+        vec![UserBuilder::new("user", "User to show ranks for.").required(false).build()]
+    }
+
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError> {
         let mut user: Option<Id<UserMarker>> = None;
-        for option in &data.options {
+        for option in data.options {
             let CommandDataOption { name, value } = option;
             match (name.as_str(), value) {
-                ("user", CommandOptionValue::User(u)) => user = Some(*u),
-                ("user", _) => {
+                ("user", CommandOptionValue::User(u)) => user = Some(u),
+                ("user", value) => {
                     return Err(TryFromInteractionError::IncorrectFieldType {
-                        command: NAME.into(),
-                        field: name.clone(),
-                        value: value.clone()
+                        command: Self::NAME.into(),
+                        field: name,
+                        value
                     });
                 }
                 (_, _) => {
                     return Err(TryFromInteractionError::UnknownField {
-                        command: NAME.into(),
-                        field: name.clone()
+                        command: Self::NAME.into(),
+                        field: name
                     });
                 }
             }
@@ -67,15 +76,39 @@ impl TryFrom<&CommandData> for RanksCommand {
 
         Ok(RanksCommand { user_id: user })
     }
-}
 
-pub fn chat_input() -> Command {
-    let option = UserBuilder::new("user", "User to show ranks for.").required(false).build();
+    async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
+        let guild_id = interaction.guild_id.ok_or(RanksActionError::NotInGuild)?;
+        let author_id = interaction.author_id().ok_or(RanksActionError::NoAuthor)?;
+        defer::ephemeral(&interaction).await?;
 
-    CommandBuilder::new(NAME, DESCRIPTION, CommandType::ChatInput)
-        .contexts([InteractionContextType::Guild])
-        .option(option)
-        .build()
+        let user_id = self.user_id.unwrap_or(author_id);
+        let member = STATE.discord_client.guild_member(guild_id, user_id).await?.model().await?;
+        let stats = ranks::calculate_ranks(user_id, guild_id)
+            .await
+            .map_err(RanksActionError::CalculateRanks)?;
+        let immunity = ranks::has_immunity(guild_id, &member.roles).await?;
+        let badges = ranks::determine_badges(&stats, &immunity);
+        let avatar = avatar_url(guild_id, user_id, &member);
+        let components = profile_components(user_id, avatar, stats, badges);
+
+        STATE
+            .discord_client
+            .interaction(APPLICATION_ID)
+            .update_response(interaction.token.as_str())
+            .flags(MessageFlags::IS_COMPONENTS_V2)
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .components(Some(&components))
+            .attachments(&[Attachment {
+                description: Some("CloakerBot rank profile banner".into()),
+                file: BANNER.into(),
+                filename: "rank_banner.webp".into(),
+                id: 0
+            }])
+            .await?;
+
+        Ok(())
+    }
 }
 
 #[derive(Debug, Error, From)]
@@ -88,42 +121,6 @@ pub enum RanksActionError {
 
     #[error(transparent)]
     CalculateRanks(CalculateRanksError)
-}
-
-pub async fn action(
-    interaction: Interaction,
-    command: RanksCommand
-) -> Result<(), HandleApplicationCommandError> {
-    let guild_id = interaction.guild_id.ok_or(RanksActionError::NotInGuild)?;
-    let author_id = interaction.author_id().ok_or(RanksActionError::NoAuthor)?;
-    defer::ephemeral(&interaction).await?;
-
-    let user_id = command.user_id.unwrap_or(author_id);
-    let member = STATE.discord_client.guild_member(guild_id, user_id).await?.model().await?;
-    let stats = ranks::calculate_ranks(user_id, guild_id)
-        .await
-        .map_err(RanksActionError::CalculateRanks)?;
-    let immunity = ranks::has_immunity(guild_id, &member.roles).await?;
-    let badges = ranks::determine_badges(&stats, &immunity);
-    let avatar = avatar_url(guild_id, user_id, &member);
-    let components = profile_components(user_id, avatar, stats, badges);
-
-    STATE
-        .discord_client
-        .interaction(APPLICATION_ID)
-        .update_response(interaction.token.as_str())
-        .flags(MessageFlags::IS_COMPONENTS_V2)
-        .allowed_mentions(Some(&AllowedMentions::default()))
-        .components(Some(&components))
-        .attachments(&[Attachment {
-            description: Some("CloakerBot rank profile banner".into()),
-            file: BANNER.into(),
-            filename: "rank_banner.webp".into(),
-            id: 0
-        }])
-        .await?;
-
-    Ok(())
 }
 
 fn avatar_url(guild_id: Id<GuildMarker>, user_id: Id<UserMarker>, member: &Member) -> String {

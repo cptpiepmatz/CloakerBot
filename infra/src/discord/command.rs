@@ -6,7 +6,7 @@ use twilight_model::application::interaction::{Interaction, InteractionContextTy
 use twilight_model::guild::Permissions;
 use twilight_util::builder::command::CommandBuilder;
 
-pub trait Command<const NC: usize> {
+pub trait Command<const NC: usize>: Sized {
     const NAME: &str;
     const DESCRIPTION: &str = "";
     const COMMAND_TYPE: CommandType = CommandType::ChatInput;
@@ -26,10 +26,12 @@ pub trait Command<const NC: usize> {
         }
     }
 
-    type ActionData;
     type ActionError;
-    fn action(interaction: Interaction, data: Self::ActionData) -> Result<(), Self::ActionError>;
+    fn action(
+        self,
+        interaction: Interaction
+    ) -> impl Future<Output = Result<(), Self::ActionError>> + Send;
 
     type ParseError;
-    fn parse_data(data: CommandData) -> Result<Self::ActionData, Self::ParseError>;
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError>;
 }

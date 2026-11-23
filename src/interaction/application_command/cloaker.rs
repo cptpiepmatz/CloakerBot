@@ -3,10 +3,11 @@ use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
 use std::sync::LazyLock;
 
+use infra::discord::command::Command;
 use thiserror::Error;
 use twilight_mention::Mention;
 use twilight_mention::fmt::{CommandMention, MentionFormat};
-use twilight_model::application::command::{Command, CommandType};
+use twilight_model::application::command::{CommandOption, CommandType};
 use twilight_model::application::interaction::application_command::{
     CommandData, CommandDataOption, CommandOptionValue
 };
@@ -17,7 +18,7 @@ use twilight_model::http::interaction::{InteractionResponse, InteractionResponse
 use twilight_model::id::Id;
 use twilight_model::id::marker::{CommandMarker, UserMarker};
 use twilight_util::builder::InteractionResponseDataBuilder;
-use twilight_util::builder::command::{CommandBuilder, UserBuilder};
+use twilight_util::builder::command::UserBuilder;
 
 use super::COMMANDS_REGISTER;
 use crate::assets::templates::cloaker;
@@ -28,38 +29,96 @@ use crate::interaction::defer;
 use crate::takedown::{TakedownFail, TakedownSuccess, TakedownType};
 use crate::{APPLICATION_ID, BOT_USER_ID, STATE, takedown};
 
-pub const NAME: &str = "cloaker";
-pub const DESCRIPTION: &str = "Take down your friends!";
 pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.cloaker);
-pub static MENTION: LazyLock<MentionFormat<CommandMention>> = macros::command_mention![command];
+pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
+    macros::command_mention![command CloakerCommand];
 
 #[derive(Debug)]
 pub struct CloakerCommand {
     target_id: Id<UserMarker>
 }
 
-impl TryFrom<&CommandData> for CloakerCommand {
-    type Error = TryFromInteractionError;
+impl Command<1> for CloakerCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
 
-    fn try_from(data: &CommandData) -> Result<Self, Self::Error> {
+    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
+    const DEFAULT_PERMISSIONS: Option<Permissions> = Some(Permissions::MOVE_MEMBERS);
+    const DESCRIPTION: &str = "Take down your friends!";
+    const NAME: &str = "cloaker";
+
+    fn options() -> Vec<CommandOption> {
+        vec![UserBuilder::new("target", "User to take down.").required(true).build()]
+    }
+
+    async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
+        let guild_id = interaction.guild_id.ok_or(CloakerActionError::NotInGuild)?;
+        let author_id = interaction.author_id().ok_or(CloakerActionError::NoAuthor)?;
+        defer::ephemeral(&interaction).await?;
+
+        let content = match takedown::takedown(self.target_id, guild_id, TakedownType::Called {
+            caller_id: author_id
+        })
+        .await
+        {
+            Ok(TakedownSuccess { .. }) => {
+                cloaker::success(self.target_id.mention(), crate::assets::QUOTES.cloaker.success)
+                    .to_string()
+            }
+            Err(TakedownFail::Countered { by_id, .. }) => {
+                cloaker::countered(by_id.mention(), crate::assets::QUOTES.cloaker.countered)
+                    .to_string()
+            }
+            Err(fail) => cloaker::fail::template(
+                std::fmt::from_fn(|f| match &fail {
+                    TakedownFail::Countered { .. } => unreachable!(),
+                    TakedownFail::Join(_) => write!(f, "{}", cloaker::fail::join()),
+                    TakedownFail::MissingPermissions => {
+                        write!(f, "{}", cloaker::fail::missing_perms())
+                    }
+                    TakedownFail::NotFound => write!(f, "{}", cloaker::fail::not_found()),
+                    TakedownFail::Fled => write!(f, "{}", cloaker::fail::fled()),
+                    TakedownFail::Immune => write!(f, "{}", cloaker::fail::immune()),
+                    TakedownFail::Rejected => {
+                        write!(f, "{}", cloaker::fail::rejected(BOT_USER_ID.mention()))
+                    }
+                    TakedownFail::Client(err) => write!(f, "{}", cloaker::fail::other(err)),
+                    TakedownFail::Audio(err) => write!(f, "{}", cloaker::fail::other(err)),
+                    TakedownFail::SelfTarget => {
+                        write!(f, "{}", cloaker::fail::self_target(BOT_USER_ID.mention()))
+                    }
+                    TakedownFail::Database(_) => {
+                        write!(f, "{}", cloaker::fail::other("could not load guild configuration"))
+                    }
+                }),
+                crate::assets::QUOTES.cloaker.fail
+            )
+            .to_string()
+        };
+
+        update_defer_msg(&interaction, &content).await?;
+        Ok(())
+    }
+
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError> {
         let mut target: Option<Id<UserMarker>> = None;
-        for option in &data.options {
+        for option in data.options {
             let CommandDataOption { name, value } = option;
             match name.as_str() {
                 "target" => match value {
-                    CommandOptionValue::User(u) => target = Some(*u),
-                    _v => {
+                    CommandOptionValue::User(u) => target = Some(u),
+                    value => {
                         return Err(TryFromInteractionError::IncorrectFieldType {
-                            command: NAME.into(),
-                            field: name.clone(),
-                            value: value.clone()
+                            command: Self::NAME.into(),
+                            field: name,
+                            value
                         });
                     }
                 },
                 _n => {
                     return Err(TryFromInteractionError::UnknownField {
-                        command: NAME.into(),
-                        field: name.clone()
+                        command: Self::NAME.into(),
+                        field: name
                     });
                 }
             }
@@ -77,7 +136,7 @@ impl TryFrom<&CommandData> for CloakerCommand {
 
         match target {
             None => Err(TryFromInteractionError::MissingField {
-                command: NAME.into(),
+                command: Self::NAME.into(),
                 field: "target".into()
             }),
             Some(target) => Ok(CloakerCommand { target_id: target })
@@ -85,31 +144,44 @@ impl TryFrom<&CommandData> for CloakerCommand {
     }
 }
 
-const fn permissions() -> Permissions {
-    Permissions::MOVE_MEMBERS
+pub struct CloakerUserCommand(CloakerCommand);
+
+impl Command<1> for CloakerUserCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
+
+    const COMMAND_TYPE: CommandType = CommandType::User;
+    const CONTEXTS: Option<[InteractionContextType; 1]> = CloakerCommand::CONTEXTS;
+    const DEFAULT_PERMISSIONS: Option<Permissions> = CloakerCommand::DEFAULT_PERMISSIONS;
+    const NAME: &str = CloakerCommand::NAME;
+
+    async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
+        self.0.action(interaction).await
+    }
+
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError> {
+        CloakerCommand::parse_data(data).map(Self)
+    }
 }
 
-pub fn chat_input() -> Command {
-    let option = UserBuilder::new("target", "User to take down.").required(true).build();
-    CommandBuilder::new(NAME, DESCRIPTION, CommandType::ChatInput)
-        .default_member_permissions(permissions())
-        .contexts([InteractionContextType::Guild])
-        .option(option)
-        .build()
-}
+pub struct CloakerMessageCommand(CloakerCommand);
 
-pub fn user_context_menu() -> Command {
-    CommandBuilder::new(NAME, "", CommandType::User)
-        .default_member_permissions(permissions())
-        .contexts([InteractionContextType::Guild])
-        .build()
-}
+impl Command<1> for CloakerMessageCommand {
+    type ActionError = HandleApplicationCommandError;
+    type ParseError = TryFromInteractionError;
 
-pub fn message_context_menu() -> Command {
-    CommandBuilder::new(NAME, "", CommandType::Message)
-        .default_member_permissions(permissions())
-        .contexts([InteractionContextType::Guild])
-        .build()
+    const COMMAND_TYPE: CommandType = CommandType::Message;
+    const CONTEXTS: Option<[InteractionContextType; 1]> = CloakerCommand::CONTEXTS;
+    const DEFAULT_PERMISSIONS: Option<Permissions> = CloakerCommand::DEFAULT_PERMISSIONS;
+    const NAME: &str = CloakerCommand::NAME;
+
+    async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
+        self.0.action(interaction).await
+    }
+
+    fn parse_data(data: CommandData) -> Result<Self, Self::ParseError> {
+        CloakerCommand::parse_data(data).map(Self)
+    }
 }
 
 #[derive(Debug, Error)]
@@ -119,53 +191,4 @@ pub enum CloakerActionError {
 
     #[error("author not found")]
     NoAuthor
-}
-
-pub async fn action(
-    interaction: Interaction,
-    command: CloakerCommand
-) -> Result<(), HandleApplicationCommandError> {
-    let guild_id = interaction.guild_id.ok_or(CloakerActionError::NotInGuild)?;
-    let author_id = interaction.author_id().ok_or(CloakerActionError::NoAuthor)?;
-    defer::ephemeral(&interaction).await?;
-
-    let content = match takedown::takedown(command.target_id, guild_id, TakedownType::Called {
-        caller_id: author_id
-    })
-    .await
-    {
-        Ok(TakedownSuccess { .. }) => {
-            cloaker::success(command.target_id.mention(), crate::assets::QUOTES.cloaker.success)
-                .to_string()
-        }
-        Err(TakedownFail::Countered { by_id, .. }) => {
-            cloaker::countered(by_id.mention(), crate::assets::QUOTES.cloaker.countered).to_string()
-        }
-        Err(fail) => cloaker::fail::template(
-            std::fmt::from_fn(|f| match &fail {
-                TakedownFail::Countered { .. } => unreachable!(),
-                TakedownFail::Join(_) => write!(f, "{}", cloaker::fail::join()),
-                TakedownFail::MissingPermissions => write!(f, "{}", cloaker::fail::missing_perms()),
-                TakedownFail::NotFound => write!(f, "{}", cloaker::fail::not_found()),
-                TakedownFail::Fled => write!(f, "{}", cloaker::fail::fled()),
-                TakedownFail::Immune => write!(f, "{}", cloaker::fail::immune()),
-                TakedownFail::Rejected => {
-                    write!(f, "{}", cloaker::fail::rejected(BOT_USER_ID.mention()))
-                }
-                TakedownFail::Client(err) => write!(f, "{}", cloaker::fail::other(err)),
-                TakedownFail::Audio(err) => write!(f, "{}", cloaker::fail::other(err)),
-                TakedownFail::SelfTarget => {
-                    write!(f, "{}", cloaker::fail::self_target(BOT_USER_ID.mention()))
-                }
-                TakedownFail::Database(_) => {
-                    write!(f, "{}", cloaker::fail::other("could not load guild configuration"))
-                }
-            }),
-            crate::assets::QUOTES.cloaker.fail
-        )
-        .to_string()
-    };
-
-    update_defer_msg(&interaction, &content).await?;
-    Ok(())
 }
