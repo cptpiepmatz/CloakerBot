@@ -13,6 +13,7 @@ miette.workspace = true
 parking_lot.workspace = true
 reqwest.workspace = true
 serde.workspace = true
+sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true
