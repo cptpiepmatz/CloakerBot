@@ -87,6 +87,13 @@ const RANDOM_CHECK_EVERY: Duration = Duration::from_secs(15);
 const BACKUP_INTERVAL: Duration =
     Duration::from_secs(macros::env!("BACKUP_INTERVAL_SECONDS", 300u64));
 
+#[cfg(debug_assertions)]
+const DEFAULT_LOG_FILTER: &str =
+    const_format::concatcp!(logging::DEFAULT_FILTER, ",CloakerBot=debug,songbird=debug");
+#[cfg(not(debug_assertions))]
+const DEFAULT_LOG_FILTER: &str =
+    const_format::concatcp!(logging::DEFAULT_FILTER, ",CloakerBot=info");
+
 #[derive(Debug)]
 struct AppState {
     database: Database,
@@ -136,7 +143,7 @@ static STATE: LazyLock<State<AppState>> = LazyLock::new(|| {
 #[tokio::main]
 async fn main() -> miette::Result<()> {
     panic::init();
-    logging::init().into_diagnostic()?;
+    logging::init(DEFAULT_LOG_FILTER).into_diagnostic()?;
     tracing::info!("starting cloakerbot");
 
     rustls::crypto::ring::default_provider()

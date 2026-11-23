@@ -7,9 +7,9 @@ const LOG_FILTER_ENV: &str = "RUST_LOG";
 const LOG_FORMAT_ENV: &str = "LOG_FORMAT";
 
 #[cfg(debug_assertions)]
-const DEFAULT_FILTER: &str = "warn,CloakerBot=debug,songbird=debug";
+pub const DEFAULT_FILTER: &str = "warn,cloaker_bot_infra=debug";
 #[cfg(not(debug_assertions))]
-const DEFAULT_FILTER: &'static str = "warn,CloakerBot=info";
+pub const DEFAULT_FILTER: &str = "warn,cloaker_bot_infra=info";
 
 const _: () = assert!(konst::string::eq_str(EnvFilter::DEFAULT_ENV, LOG_FILTER_ENV));
 
@@ -32,10 +32,10 @@ pub enum InitLoggingError {
     Subscriber(#[source] Box<dyn std::error::Error + Send + Sync>)
 }
 
-pub fn init() -> Result<(), InitLoggingError> {
+pub fn init(default_filter: &str) -> Result<(), InitLoggingError> {
     let filter = match std::env::var(LOG_FILTER_ENV) {
         Ok(value) => EnvFilter::try_new(value)?,
-        Err(std::env::VarError::NotPresent) => EnvFilter::try_new(DEFAULT_FILTER)?,
+        Err(std::env::VarError::NotPresent) => EnvFilter::try_new(default_filter)?,
         Err(source) => return Err(InitLoggingError::Env { name: LOG_FILTER_ENV, source })
     };
     let subscriber = tracing_subscriber::fmt()
