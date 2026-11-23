@@ -41,7 +41,7 @@ pub fn modal(current: bool) -> InteractionResponseData {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     data: &ModalInteractionData
 ) -> Result<(), HandleModalSubmitError> {
     let guild_id = interaction.guild_id.ok_or(ConfigModalActionError::NotInGuild)?;

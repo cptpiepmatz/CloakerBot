@@ -58,7 +58,7 @@ fn section(title: &str, description: &str, custom_id: MessageComponentCustomId) 
     })
 }
 
-pub async fn action(interaction: &Interaction) -> Result<(), HandleApplicationCommandError> {
+pub async fn action(interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
     interaction.guild_id.ok_or(ConfigActionError::NotInGuild)?;
     use MessageComponentCustomId as Id;
     let data = InteractionResponseDataBuilder::new()

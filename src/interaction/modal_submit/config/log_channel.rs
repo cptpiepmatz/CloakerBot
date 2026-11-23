@@ -33,7 +33,7 @@ pub fn modal(current: Option<Id<ChannelMarker>>) -> InteractionResponseData {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     data: &ModalInteractionData
 ) -> Result<(), HandleModalSubmitError> {
     let guild_id = interaction.guild_id.ok_or(ConfigModalActionError::NotInGuild)?;

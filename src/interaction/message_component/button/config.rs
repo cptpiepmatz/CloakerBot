@@ -19,7 +19,7 @@ pub enum ConfigButtonActionError {
 }
 
 pub async fn open_modal(
-    interaction: &Interaction,
+    interaction: Interaction,
     custom_id: MessageComponentCustomId
 ) -> Result<(), HandleMessageComponentError> {
     let guild_id = interaction.guild_id.ok_or(ConfigButtonActionError::NotInGuild)?;

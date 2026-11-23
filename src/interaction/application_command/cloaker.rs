@@ -122,12 +122,12 @@ pub enum CloakerActionError {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     command: CloakerCommand
 ) -> Result<(), HandleApplicationCommandError> {
     let guild_id = interaction.guild_id.ok_or(CloakerActionError::NotInGuild)?;
     let author_id = interaction.author_id().ok_or(CloakerActionError::NoAuthor)?;
-    defer::ephemeral(interaction).await?;
+    defer::ephemeral(&interaction).await?;
 
     let content = match takedown::takedown(command.target_id, guild_id, TakedownType::Called {
         caller_id: author_id
@@ -166,6 +166,6 @@ pub async fn action(
         .to_string()
     };
 
-    update_defer_msg(interaction, &content).await?;
+    update_defer_msg(&interaction, &content).await?;
     Ok(())
 }

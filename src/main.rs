@@ -323,7 +323,7 @@ async fn handle_discord_event(event: DiscordEvent) -> Result<(), HandleDiscordEv
 
         // handle interactions
         DiscordEvent::InteractionCreate(interaction_create) => {
-            handle_interaction(&interaction_create).await?
+            handle_interaction(interaction_create.0).await?
         }
 
         DiscordEvent::MessageCreate(message) => owner_notifications::on_message(&message).await?,

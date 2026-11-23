@@ -98,7 +98,7 @@ fn format_roles(roles: &[Id<RoleMarker>]) -> impl Display + Sync + '_ {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     data: &ModalInteractionData
 ) -> Result<(), HandleModalSubmitError> {
     let guild_id = interaction.guild_id.ok_or(ConfigModalActionError::NotInGuild)?;

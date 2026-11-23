@@ -50,7 +50,7 @@ pub enum DangerZonesSelectActionError {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     data: &MessageComponentInteractionData
 ) -> Result<(), HandleMessageComponentError> {
     let guild_id = interaction.guild_id.ok_or(DangerZonesSelectActionError::NotInGuild)?;

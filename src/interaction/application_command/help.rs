@@ -99,7 +99,7 @@ pub fn chat_input() -> Command {
 pub enum HelpActionError {}
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     command: HelpCommand
 ) -> Result<(), HandleApplicationCommandError> {
     let mut content = String::new();

@@ -1,6 +1,5 @@
 use derive_more::From;
 use twilight_model::application::interaction::{Interaction, InteractionData, InteractionType};
-use twilight_model::gateway::payload::incoming::InteractionCreate;
 
 use crate::HandleDiscordEventError;
 use crate::interaction::application_command::{
@@ -78,18 +77,15 @@ pub enum HandleInteractionError {
 }
 
 #[tracing::instrument(skip_all, fields(
-    interaction_id = %interaction_create.id,
-    guild_id = interaction_create.guild_id.map(|id| id.get()),
-    user_id = interaction_create.author_id().map(|id| id.get()),
-    interaction_kind = ?interaction_create.kind,
+    interaction_id = %interaction.id,
+    guild_id = interaction.guild_id.map(|id| id.get()),
+    user_id = interaction.author_id().map(|id| id.get()),
+    interaction_kind = ?interaction.kind,
     command_name,
     component_id,
     modal_id
 ), err(Debug))]
-pub async fn handle_interaction(
-    interaction_create: &InteractionCreate
-) -> Result<(), HandleInteractionError> {
-    let interaction: &Interaction = interaction_create;
+pub async fn handle_interaction(interaction: Interaction) -> Result<(), HandleInteractionError> {
     let span = tracing::Span::current();
     match interaction.data.as_ref() {
         Some(InteractionData::ApplicationCommand(data)) => {

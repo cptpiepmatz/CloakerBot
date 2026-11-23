@@ -63,13 +63,13 @@ pub enum CounterActionError {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     _command: CounterCommand
 ) -> Result<(), HandleApplicationCommandError> {
     let guild_id = interaction.guild_id.ok_or(CounterActionError::NotInGuild)?;
     let author_id = interaction.author_id().ok_or(CounterActionError::NoAuthor)?;
     let result = takedown::counter::counter(guild_id, author_id);
-    defer::ephemeral(interaction).await?;
+    defer::ephemeral(&interaction).await?;
 
     let content = match result {
         Ok(target_id) => {
@@ -79,7 +79,7 @@ pub async fn action(
         Err(()) => templates::counter::miss(crate::assets::QUOTES.counter.miss).to_string()
     };
 
-    application_command::update_defer_msg(interaction, &content).await?;
+    application_command::update_defer_msg(&interaction, &content).await?;
 
     Ok(())
 }

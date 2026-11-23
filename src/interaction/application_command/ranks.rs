@@ -91,12 +91,12 @@ pub enum RanksActionError {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     command: RanksCommand
 ) -> Result<(), HandleApplicationCommandError> {
     let guild_id = interaction.guild_id.ok_or(RanksActionError::NotInGuild)?;
     let author_id = interaction.author_id().ok_or(RanksActionError::NoAuthor)?;
-    defer::ephemeral(interaction).await?;
+    defer::ephemeral(&interaction).await?;
 
     let user_id = command.user_id.unwrap_or(author_id);
     let member = STATE.discord_client.guild_member(guild_id, user_id).await?.model().await?;

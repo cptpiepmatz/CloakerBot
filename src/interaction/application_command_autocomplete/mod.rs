@@ -11,7 +11,7 @@ pub enum HandleApplicationCommandAutocompleteError {
 }
 
 pub async fn handle_application_command_autocomplete(
-    interaction: &Interaction
+    interaction: Interaction
 ) -> Result<(), HandleApplicationCommandAutocompleteError> {
     STATE
         .discord_client

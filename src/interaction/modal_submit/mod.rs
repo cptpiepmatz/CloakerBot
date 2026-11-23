@@ -25,8 +25,10 @@ pub enum HandleModalSubmitError {
     Http(twilight_http::Error)
 }
 
-pub async fn handle_modal_submit(interaction: &Interaction) -> Result<(), HandleModalSubmitError> {
-    let Some(InteractionData::ModalSubmit(data)) = interaction.data.as_ref()
+pub async fn handle_modal_submit(
+    mut interaction: Interaction
+) -> Result<(), HandleModalSubmitError> {
+    let Some(InteractionData::ModalSubmit(data)) = interaction.data.take()
     else {
         return Err(HandleModalSubmitError::NoModalSubmit);
     };
@@ -46,11 +48,11 @@ pub async fn handle_modal_submit(interaction: &Interaction) -> Result<(), Handle
     }
 
     match custom_id {
-        ModalCustomId::ConfigDangerZones => config::danger_zones::action(interaction, data).await,
-        ModalCustomId::ConfigLogChannel => config::log_channel::action(interaction, data).await,
-        ModalCustomId::ConfigImmunity => config::immunity::action(interaction, data).await,
-        ModalCustomId::ConfigRandom => config::random::action(interaction, data).await,
-        ModalCustomId::ConfigTargetBots => config::target_bots::action(interaction, data).await
+        ModalCustomId::ConfigDangerZones => config::danger_zones::action(interaction, &data).await,
+        ModalCustomId::ConfigLogChannel => config::log_channel::action(interaction, &data).await,
+        ModalCustomId::ConfigImmunity => config::immunity::action(interaction, &data).await,
+        ModalCustomId::ConfigRandom => config::random::action(interaction, &data).await,
+        ModalCustomId::ConfigTargetBots => config::target_bots::action(interaction, &data).await
     }
 }
 
@@ -74,7 +76,7 @@ fn field<'a>(
         .ok_or(config::ConfigModalActionError::InvalidField(custom_id))
 }
 
-async fn reply<T, K>(interaction: &Interaction, content: T) -> Result<(), HandleModalSubmitError>
+async fn reply<T, K>(interaction: Interaction, content: T) -> Result<(), HandleModalSubmitError>
 where
     T: IntoComponentTemplates<K>
 {

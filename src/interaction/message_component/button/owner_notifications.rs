@@ -10,20 +10,20 @@ use crate::interaction::message_component::HandleMessageComponentError;
 use crate::interaction::message_component::custom_id::MessageComponentCustomId;
 use crate::{APPLICATION_ID, STATE};
 
-pub async fn disable(interaction: &Interaction) -> Result<(), HandleMessageComponentError> {
+pub async fn disable(interaction: Interaction) -> Result<(), HandleMessageComponentError> {
     set_allowance(interaction, false).await
 }
 
-pub async fn enable(interaction: &Interaction) -> Result<(), HandleMessageComponentError> {
+pub async fn enable(interaction: Interaction) -> Result<(), HandleMessageComponentError> {
     set_allowance(interaction, true).await
 }
 
 async fn set_allowance(
-    interaction: &Interaction,
+    interaction: Interaction,
     allow_dms: bool
 ) -> Result<(), HandleMessageComponentError> {
     let owner_id = interaction.author_id().ok_or(HandleMessageComponentError::NoAuthor)?;
-    defer::public(interaction).await?;
+    defer::public(&interaction).await?;
 
     {
         let mut notifications = STATE.owner_notifications.lock().await;

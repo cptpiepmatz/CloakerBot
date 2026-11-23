@@ -206,9 +206,9 @@ pub enum HandleApplicationCommandError {
 }
 
 pub async fn handle_application_command(
-    interaction: &Interaction
+    interaction: Interaction
 ) -> Result<(), HandleApplicationCommandError> {
-    match ApplicationCommand::try_from(interaction)? {
+    match ApplicationCommand::try_from(&interaction)? {
         ApplicationCommand::Cloaker(command) => cloaker::action(interaction, command).await,
         ApplicationCommand::Config => config::action(interaction).await,
         ApplicationCommand::Counter(command) => counter::action(interaction, command).await,

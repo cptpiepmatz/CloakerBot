@@ -31,9 +31,9 @@ pub enum HandleMessageComponentError {
 }
 
 pub async fn handle_message_component(
-    interaction: &Interaction
+    mut interaction: Interaction
 ) -> Result<(), HandleMessageComponentError> {
-    let Some(InteractionData::MessageComponent(data)) = interaction.data.as_ref()
+    let Some(InteractionData::MessageComponent(data)) = interaction.data.take()
     else {
         return Err(HandleMessageComponentError::NoMessageComponent);
     };
@@ -49,13 +49,13 @@ pub async fn handle_message_component(
         MCCId::ConfigOpenRandom |
         MCCId::ConfigOpenTargetBots => button::config::open_modal(interaction, custom_id).await,
 
-        MCCId::DangerZonesSelect => channel_select::danger_zones::action(interaction, data).await,
+        MCCId::DangerZonesSelect => channel_select::danger_zones::action(interaction, &data).await,
         MCCId::ImmunityGeneralSelect |
         MCCId::ImmunityRandomSelect |
         MCCId::ImmunityGeneralSilentSelect |
         MCCId::ImmunityRandomSilentSelect => {
-            role_select::immunity::action(interaction, custom_id, data).await
+            role_select::immunity::action(interaction, custom_id, &data).await
         }
-        MCCId::LogChannelSelect => channel_select::log_channel::action(interaction, data).await
+        MCCId::LogChannelSelect => channel_select::log_channel::action(interaction, &data).await
     }
 }

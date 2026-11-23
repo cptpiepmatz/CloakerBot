@@ -112,7 +112,7 @@ pub enum ImmunitySelectActionError {
 }
 
 pub async fn action(
-    interaction: &Interaction,
+    interaction: Interaction,
     custom_id: MessageComponentCustomId,
     data: &MessageComponentInteractionData
 ) -> Result<(), HandleMessageComponentError> {
