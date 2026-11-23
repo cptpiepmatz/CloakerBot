@@ -1,5 +1,6 @@
 use std::collections::hash_map::Entry;
 
+use infra::discord::error_codes::CANNOT_SEND_MESSAGES_TO_THIS_USER;
 use infra::util::ClientError;
 use macros::require;
 use twilight_http::api_error::{ApiError, GeneralApiError};
@@ -10,7 +11,6 @@ use twilight_model::channel::message::MessageFlags;
 use twilight_model::channel::message::component::Component;
 
 use crate::data::owner_notifications::OwnerNotified;
-use crate::discord::error_codes::CANNOT_SEND_MESSAGES_TO_THIS_USER;
 use crate::interaction::message_component::custom_id::MessageComponentCustomId;
 use crate::{MANIFEST, STATE};
 
