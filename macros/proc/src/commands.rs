@@ -8,13 +8,13 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
     else {
         return Err(syn::Error::new_spanned(
             &input,
-            "CommandsRegister can only be derived for structs with named fields"
+            "Commands can only be derived for structs with named fields"
         ));
     };
 
     let Fields::Named(_fields) = &data.fields
     else {
-        return Err(syn::Error::new_spanned(&input, "CommandsRegister requires named fields"));
+        return Err(syn::Error::new_spanned(&input, "Commands requires named fields"));
     };
 
     Ok(TokenStream2::new())
