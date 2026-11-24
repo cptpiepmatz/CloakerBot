@@ -95,7 +95,6 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
             #vis async fn register(
                 interaction_client: ::twilight_http::client::InteractionClient<'_>
             ) -> Result<Self, ::infra::discord::command::RegisterCommandsError> {
-                use ::infra::diagnostics::panic::ExpectReport;
                 use ::infra::discord::command::{RegisterCommandsError, Command as _};
                 use ::twilight_model::application::command::Command;
 
@@ -133,9 +132,47 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
     };
 
+    let mentions_ident = format_ident!("{ident}Mentions");
+    let mentions_fields = fields.named.iter().map(|field| {
+        let Field { vis, ident, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        quote!(#vis #ident: ::twilight_mention::fmt::MentionFormat<::twilight_mention::fmt::CommandMention>)
+    });
+    let mentions_struct = quote! {
+        #vis struct #mentions_ident {
+            #(#mentions_fields),*
+        }
+    };
+
+    let mentions_from_fields = fields.named.iter().map(|field| {
+        let ident = field.ident.as_ref().expect("is named; has ident");
+        quote! {
+            #ident: ::twilight_mention::fmt::CommandMention::Command {
+                id: value.#ident.id.expect_report(::std::format!(
+                    "registered command {:?} had no id", value.#ident.name
+                )),
+                name: value.#ident.name.clone()
+            }.mention()
+        }
+    });
+    let mentions_from_impl = quote! {
+        impl<'r> ::std::convert::From<&'r #register_ident> for #mentions_ident {
+            fn from(value: &'r #register_ident) -> Self {
+                use ::infra::diagnostics::panic::ExpectReport;
+                use ::twilight_mention::Mention as _;
+
+                Self {
+                    #(#mentions_from_fields),*
+                }
+            }
+        }
+    };
+
     Ok(quote! {
         #assert_commands
         #register_struct
         #register_impl
+        #mentions_struct
+        #mentions_from_impl
     })
 }
