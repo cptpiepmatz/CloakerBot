@@ -38,14 +38,17 @@ pub struct CloakerCommand {
     target_id: Id<UserMarker>
 }
 
-impl Command<1> for CloakerCommand {
+impl Command for CloakerCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
-    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
     const DEFAULT_PERMISSIONS: Option<Permissions> = Some(Permissions::MOVE_MEMBERS);
     const DESCRIPTION: &str = "Take down your friends!";
     const NAME: &str = "cloaker";
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        Some(vec![InteractionContextType::Guild])
+    }
 
     fn options() -> Vec<CommandOption> {
         vec![UserBuilder::new("target", "User to take down.").required(true).build()]
@@ -146,14 +149,17 @@ impl Command<1> for CloakerCommand {
 
 pub struct CloakerUserCommand(CloakerCommand);
 
-impl Command<1> for CloakerUserCommand {
+impl Command for CloakerUserCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
     const COMMAND_TYPE: CommandType = CommandType::User;
-    const CONTEXTS: Option<[InteractionContextType; 1]> = CloakerCommand::CONTEXTS;
     const DEFAULT_PERMISSIONS: Option<Permissions> = CloakerCommand::DEFAULT_PERMISSIONS;
     const NAME: &str = CloakerCommand::NAME;
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        CloakerCommand::contexts()
+    }
 
     async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
         self.0.action(interaction).await
@@ -166,14 +172,17 @@ impl Command<1> for CloakerUserCommand {
 
 pub struct CloakerMessageCommand(CloakerCommand);
 
-impl Command<1> for CloakerMessageCommand {
+impl Command for CloakerMessageCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
     const COMMAND_TYPE: CommandType = CommandType::Message;
-    const CONTEXTS: Option<[InteractionContextType; 1]> = CloakerCommand::CONTEXTS;
     const DEFAULT_PERMISSIONS: Option<Permissions> = CloakerCommand::DEFAULT_PERMISSIONS;
     const NAME: &str = CloakerCommand::NAME;
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        CloakerCommand::contexts()
+    }
 
     async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
         self.0.action(interaction).await

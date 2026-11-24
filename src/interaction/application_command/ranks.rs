@@ -40,13 +40,16 @@ pub struct RanksCommand {
     user_id: Option<Id<UserMarker>>
 }
 
-impl Command<1> for RanksCommand {
+impl Command for RanksCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
-    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
     const DESCRIPTION: &str = "Show off your takedown stats in a rank profile.";
     const NAME: &str = "ranks";
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        Some(vec![InteractionContextType::Guild])
+    }
 
     fn options() -> Vec<CommandOption> {
         vec![UserBuilder::new("user", "User to show ranks for.").required(false).build()]

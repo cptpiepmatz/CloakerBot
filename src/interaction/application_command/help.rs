@@ -50,13 +50,16 @@ pub enum HelpCommand {
     Ranks
 }
 
-impl Command<1> for HelpCommand {
+impl Command for HelpCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
-    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
     const DESCRIPTION: &str = "Explains CloakerBot features and configuration by topic.";
     const NAME: &str = "help";
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        Some(vec![InteractionContextType::Guild])
+    }
 
     fn options() -> Vec<CommandOption> {
         vec![

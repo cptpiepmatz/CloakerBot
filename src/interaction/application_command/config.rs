@@ -52,14 +52,17 @@ fn section(title: &str, description: &str, custom_id: MessageComponentCustomId) 
     })
 }
 
-impl Command<1> for ConfigCommand {
+impl Command for ConfigCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
-    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
     const DEFAULT_PERMISSIONS: Option<Permissions> = Some(Permissions::MANAGE_GUILD);
     const DESCRIPTION: &str = "Configure the CloakerBot.";
     const NAME: &str = "config";
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        Some(vec![InteractionContextType::Guild])
+    }
 
     async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
         interaction.guild_id.ok_or(ConfigActionError::NotInGuild)?;

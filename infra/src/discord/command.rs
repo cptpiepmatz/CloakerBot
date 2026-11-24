@@ -6,12 +6,15 @@ use twilight_model::application::interaction::{Interaction, InteractionContextTy
 use twilight_model::guild::Permissions;
 use twilight_util::builder::command::CommandBuilder;
 
-pub trait Command<const NC: usize>: Sized {
+pub trait Command: Sized {
     const NAME: &str;
     const DESCRIPTION: &str = "";
     const COMMAND_TYPE: CommandType = CommandType::ChatInput;
     const DEFAULT_PERMISSIONS: Option<Permissions> = None;
-    const CONTEXTS: Option<[InteractionContextType; NC]> = None;
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        None
+    }
 
     fn options() -> Vec<CommandOption> {
         Vec::new()
@@ -19,7 +22,7 @@ pub trait Command<const NC: usize>: Sized {
 
     fn as_twilight_command() -> TwilightCommand {
         TwilightCommand {
-            contexts: Self::CONTEXTS.map(Vec::from),
+            contexts: Self::contexts(),
             default_member_permissions: Self::DEFAULT_PERMISSIONS,
             options: Self::options(),
             ..CommandBuilder::new(Self::NAME, Self::DESCRIPTION, Self::COMMAND_TYPE).build()

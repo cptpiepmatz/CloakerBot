@@ -230,7 +230,6 @@ async fn run_command<C>(
 ) -> Result<(), HandleApplicationCommandError>
 where
     C: BotCommand<
-            1,
             ParseError = TryFromInteractionError,
             ActionError = HandleApplicationCommandError
         >

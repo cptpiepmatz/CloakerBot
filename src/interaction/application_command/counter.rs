@@ -26,13 +26,16 @@ pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
 
 pub struct CounterCommand;
 
-impl Command<1> for CounterCommand {
+impl Command for CounterCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
-    const CONTEXTS: Option<[InteractionContextType; 1]> = Some([InteractionContextType::Guild]);
     const DESCRIPTION: &str = "Counter an incoming takedown.";
     const NAME: &str = "counter";
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        Some(vec![InteractionContextType::Guild])
+    }
 
     async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
         let guild_id = interaction.guild_id.ok_or(CounterActionError::NotInGuild)?;
@@ -61,13 +64,16 @@ impl Command<1> for CounterCommand {
 
 pub struct CounterUserCommand(CounterCommand);
 
-impl Command<1> for CounterUserCommand {
+impl Command for CounterUserCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
     const COMMAND_TYPE: CommandType = CommandType::User;
-    const CONTEXTS: Option<[InteractionContextType; 1]> = CounterCommand::CONTEXTS;
     const NAME: &str = CounterCommand::NAME;
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        CounterCommand::contexts()
+    }
 
     async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
         self.0.action(interaction).await
@@ -80,13 +86,16 @@ impl Command<1> for CounterUserCommand {
 
 pub struct CounterMessageCommand(CounterCommand);
 
-impl Command<1> for CounterMessageCommand {
+impl Command for CounterMessageCommand {
     type ActionError = HandleApplicationCommandError;
     type ParseError = TryFromInteractionError;
 
     const COMMAND_TYPE: CommandType = CommandType::Message;
-    const CONTEXTS: Option<[InteractionContextType; 1]> = CounterCommand::CONTEXTS;
     const NAME: &str = CounterCommand::NAME;
+
+    fn contexts() -> Option<Vec<InteractionContextType>> {
+        CounterCommand::contexts()
+    }
 
     async fn action(self, interaction: Interaction) -> Result<(), Self::ActionError> {
         self.0.action(interaction).await
