@@ -1,21 +1,139 @@
-use proc_macro2::TokenStream as TokenStream2;
-use syn::{Data, DeriveInput, Fields};
+use std::fmt;
+
+use proc_macro2::{Span, TokenStream as TokenStream2};
+use quote::{format_ident, quote};
+use syn::{Data, DataStruct, DeriveInput, Field, Fields};
 
 pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
-    let input: DeriveInput = syn::parse2(input)?;
+    let DeriveInput { vis, ident, data, .. } = syn::parse2(input)?;
 
-    let Data::Struct(data) = &input.data
+    let Data::Struct(DataStruct { fields: Fields::Named(fields), .. }) = data
     else {
-        return Err(syn::Error::new_spanned(
-            &input,
-            "Commands can only be derived for structs with named fields"
+        return Err(syn::Error::new(
+            Span::call_site(),
+            "`Commands` can only be derived for structs with named fields"
         ));
     };
 
-    let Fields::Named(_fields) = &data.fields
-    else {
-        return Err(syn::Error::new_spanned(&input, "Commands requires named fields"));
+    for Field { ident, .. } in fields.named.iter() {
+        if let Some(ident) = ident {
+            let reserved = ["command", "commands", "missing"];
+            if reserved.contains(&ident.to_string().as_str()) {
+                let mut reserved = Vec::from(reserved);
+                let last = reserved.pop().expect("not empty");
+                let second_last = reserved.pop().expect("at least 2");
+                return Err(syn::Error::new_spanned(
+                    ident,
+                    fmt::from_fn(|f| {
+                        write!(
+                            f,
+                            "used reserved field name, fields of `macros::Commands` may not use: "
+                        )?;
+                        for item in reserved.iter() {
+                            write!(f, "`{item}`, ")?;
+                        }
+                        write!(f, "`{second_last}`")?;
+                        write!(f, " or `{}`", last)
+                    })
+                ));
+            }
+        }
+    }
+
+    let assert_commands = fields.named.iter().map(|field| {
+        let Field { ident, ty, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        let ident = format_ident!("_{ident}");
+        quote!(let #ident = assert_command::<#ty>;)
+    });
+    let assert_commands = quote! {
+        const _: () = {
+            fn assert_command<C: ::infra::discord::command::Command>() {}
+            #(#assert_commands)*
+        };
     };
 
-    Ok(TokenStream2::new())
+    let register_ident = format_ident!("{ident}Register");
+    let register_fields = fields.named.iter().map(|field| {
+        let Field { vis, ident, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        quote!(#vis #ident: ::twilight_model::id::Id<::twilight_model::id::marker::CommandMarker>)
+    });
+    let register_struct = quote! {
+        #vis struct #register_ident {
+            #(#register_fields),*
+        }
+    };
+
+    let register_build_commands = fields.named.iter().map(|field| {
+        let Field { ty, .. } = field;
+        quote!(#ty::build_twilight_command())
+    });
+    let register_let_fields = fields.named.iter().map(|field| {
+        let ident = field.ident.clone().expect("is named; has ident");
+        quote!(let mut #ident = None;)
+    });
+    let register_match_arms = fields.named.iter().map(|field| {
+        let Field { ident, ty, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        quote!((#ty::NAME, #ty::COMMAND_TYPE) => #ident = Some(id))
+    });
+    let register_if_let_chain = fields.named.iter().map(|field| {
+        let ident = field.ident.as_ref().expect("is named; has ident");
+        quote!(let Some(#ident) = #ident)
+    });
+    let register_fields =
+        fields.named.iter().map(|field| field.ident.as_ref().expect("is named; has ident"));
+    let register_missing = fields.named.iter().map(|field| {
+        let Field { ident, ty, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        quote!(#ident.is_none().then(#ty::build_twilight_command))
+    });
+    let register_impl = quote! {
+        impl #register_ident {
+            #vis async fn register(
+                interaction_client: ::twilight_http::client::InteractionClient<'_>
+            ) -> Result<Self, ::infra::discord::command::RegisterCommandsError> {
+                use ::infra::diagnostics::panic::ExpectReport;
+                use ::infra::discord::command::{RegisterCommandsError, Command as _};
+                use ::twilight_model::application::command::Command;
+
+                let commands = interaction_client
+                    .set_global_commands(&[#(#register_build_commands),*])
+                    .await?
+                    .models()
+                    .await?;
+
+                #(#register_let_fields)*
+
+                for command in commands {
+                    let Command { name, id, kind, .. } = &command;
+                    let id = id.clone().expect_report("registered command had no id");
+                    match (name.as_str(), *kind) {
+                        #(#register_match_arms,)*
+                        _ => return Err(RegisterCommandsError::UnknownCommand(command))
+                    }
+                }
+
+                if #(#register_if_let_chain)&&* {
+                    return Ok(Self {
+                        #(#register_fields),*
+                    })
+                }
+
+                let missing = [#(#register_missing),*]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+
+                Err(RegisterCommandsError::MissingRegistries(missing))
+            }
+        }
+    };
+
+    Ok(quote! {
+        #assert_commands
+        #register_struct
+        #register_impl
+    })
 }

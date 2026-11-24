@@ -1,3 +1,5 @@
+use twilight_http::error::Error as TwilightHttpError;
+use twilight_http::response::DeserializeBodyError;
 use twilight_model::application::command::{
     Command as TwilightCommand, CommandOption, CommandType
 };
@@ -20,7 +22,7 @@ pub trait Command: Sized {
         Vec::new()
     }
 
-    fn as_twilight_command() -> TwilightCommand {
+    fn build_twilight_command() -> TwilightCommand {
         TwilightCommand {
             contexts: Self::contexts(),
             default_member_permissions: Self::DEFAULT_PERMISSIONS,
@@ -37,4 +39,19 @@ pub trait Command: Sized {
 
     type ParseError;
     fn parse_data(data: CommandData) -> Result<Self, Self::ParseError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RegisterCommandsError {
+    #[error("could not register commands with Discord")]
+    Http(#[from] TwilightHttpError),
+
+    #[error("could not decode registered commands")]
+    DeserializeBody(#[from] DeserializeBodyError),
+
+    #[error("Discord returned an unknown command registration: {0:?}")]
+    UnknownCommand(TwilightCommand),
+
+    #[error("Discord did not return all required command registrations: {0:?}")]
+    MissingRegistries(Vec<TwilightCommand>)
 }

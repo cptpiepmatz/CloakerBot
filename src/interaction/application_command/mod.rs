@@ -89,6 +89,9 @@ pub enum RegisterCommandsError {
     #[error("could not decode registered commands")]
     DeserializeBody(#[from] DeserializeBodyError),
 
+    #[error("Discord returned an unknown command registration: {0:?}")]
+    UnknownCommand(Command),
+
     #[error("Discord did not return all required command registrations: {0:?}")]
     MissingRegistries(Vec<Command>)
 }
@@ -102,15 +105,15 @@ pub static COMMANDS_REGISTER: LazyLock<CommandsRegister> = LazyLock::new(|| {
                 Result::<_, RegisterCommandsError>::Ok(
                     client
                         .set_global_commands(&[
-                            CloakerCommand::as_twilight_command(),
-                            CloakerUserCommand::as_twilight_command(),
-                            CloakerMessageCommand::as_twilight_command(),
-                            CounterCommand::as_twilight_command(),
-                            CounterUserCommand::as_twilight_command(),
-                            CounterMessageCommand::as_twilight_command(),
-                            ConfigCommand::as_twilight_command(),
-                            RanksCommand::as_twilight_command(),
-                            HelpCommand::as_twilight_command()
+                            CloakerCommand::build_twilight_command(),
+                            CloakerUserCommand::build_twilight_command(),
+                            CloakerMessageCommand::build_twilight_command(),
+                            CounterCommand::build_twilight_command(),
+                            CounterUserCommand::build_twilight_command(),
+                            CounterMessageCommand::build_twilight_command(),
+                            ConfigCommand::build_twilight_command(),
+                            RanksCommand::build_twilight_command(),
+                            HelpCommand::build_twilight_command()
                         ])
                         .await?
                         .models()
