@@ -57,7 +57,7 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
     let register_fields = fields.named.iter().map(|field| {
         let Field { vis, ident, .. } = field;
         let ident = ident.as_ref().expect("is named; has ident");
-        quote!(#vis #ident: ::twilight_model::id::Id<::twilight_model::id::marker::CommandMarker>)
+        quote!(#vis #ident: ::twilight_model::application::command::Command)
     });
     let register_struct = quote! {
         #vis struct #register_ident {
@@ -76,14 +76,15 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
     let register_match_arms = fields.named.iter().map(|field| {
         let Field { ident, ty, .. } = field;
         let ident = ident.as_ref().expect("is named; has ident");
-        quote!((#ty::NAME, #ty::COMMAND_TYPE) => #ident = Some(id))
+        quote!((#ty::NAME, #ty::COMMAND_TYPE) => #ident = Some(command))
     });
-    let register_if_let_chain = fields.named.iter().map(|field| {
+    let register_some_fields = fields.named.iter().map(|field| {
         let ident = field.ident.as_ref().expect("is named; has ident");
-        quote!(let Some(#ident) = #ident)
+        quote!(Some(#ident))
     });
     let register_fields =
         fields.named.iter().map(|field| field.ident.as_ref().expect("is named; has ident"));
+    let register_fields = quote!(#(#register_fields,)*);
     let register_missing = fields.named.iter().map(|field| {
         let Field { ident, ty, .. } = field;
         let ident = ident.as_ref().expect("is named; has ident");
@@ -108,25 +109,26 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
 
                 for command in commands {
                     let Command { name, id, kind, .. } = &command;
-                    let id = id.clone().expect_report("registered command had no id");
+                    assert!(id.is_some(), "registered command {name:?} had no id");
                     match (name.as_str(), *kind) {
                         #(#register_match_arms,)*
                         _ => return Err(RegisterCommandsError::UnknownCommand(command))
                     }
                 }
 
-                if #(#register_if_let_chain)&&* {
-                    return Ok(Self {
-                        #(#register_fields),*
-                    })
+                match (#register_fields) {
+                    (#(#register_some_fields,)*) => Ok(Self {
+                        #register_fields
+                    }),
+                    (#register_fields) => {
+                        let missing = [#(#register_missing),*]
+                            .into_iter()
+                            .flatten()
+                            .collect();
+
+                        Err(RegisterCommandsError::MissingRegistries(missing))
+                    }
                 }
-
-                let missing = [#(#register_missing),*]
-                    .into_iter()
-                    .flatten()
-                    .collect();
-
-                Err(RegisterCommandsError::MissingRegistries(missing))
             }
         }
     };
