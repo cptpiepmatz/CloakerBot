@@ -31,10 +31,6 @@ fn defer(input: TokenStream, f: impl Fn(TokenStream2) -> syn::Result<TokenStream
     TokenStream::from(output)
 }
 
-/// Derives command support for a struct with named fields.
-///
-/// Currently validates the input shape only; command code generation is
-/// not implemented yet.
 #[proc_macro_derive(Commands)]
 pub fn commands(input: TokenStream) -> TokenStream {
     defer(input, commands::derive)
