@@ -35,13 +35,13 @@ pub trait Command: Sized {
         }
     }
 
-    type ActionError;
+    type ActionError: std::fmt::Debug;
     fn action(
         self,
         interaction: Interaction
     ) -> impl Future<Output = Result<(), Self::ActionError>> + Send;
 
-    type ParseError;
+    type ParseError: std::fmt::Debug;
     fn parse_data(data: CommandData) -> Result<Self, Self::ParseError>;
 }
 

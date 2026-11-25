@@ -1,5 +1,6 @@
 use std::fmt;
 
+use heck::ToUpperCamelCase;
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{format_ident, quote};
 use syn::{Data, DataStruct, DeriveInput, Field, Fields};
@@ -146,9 +147,89 @@ pub fn derive(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
     };
 
+    let parse_error_ident = format_ident!("{ident}ParseError");
+    let parse_error_variants = fields.named.iter().map(|field| {
+        let Field { ident, ty, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        let variant = format_ident!("{}", ident.to_string().to_upper_camel_case());
+        quote!(#variant(<#ty as ::infra::discord::command::Command>::ParseError))
+    });
+    let parse_error_enum = quote! {
+        #[derive(Debug)]
+        #vis enum #parse_error_ident {
+            #(#parse_error_variants),*
+        }
+    };
+
+    let action_error_ident = format_ident!("{ident}ActionError");
+    let action_error_variants = fields.named.iter().map(|field| {
+        let Field { ident, ty, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        let variant = format_ident!("{}", ident.to_string().to_upper_camel_case());
+        quote!(#variant(<#ty as ::infra::discord::command::Command>::ActionError))
+    });
+    let action_error_enum = quote! {
+        #[derive(Debug)]
+        #vis enum #action_error_ident {
+            #(#action_error_variants),*
+        }
+    };
+
+    let dispatch_error_ident = format_ident!("{ident}DispatchError");
+    let dispatch_error_enum = quote! {
+        #[derive(Debug)]
+        #vis enum #dispatch_error_ident {
+            UnknownCommand {
+                name: String,
+                kind: ::twilight_model::application::command::CommandType
+            },
+            Parse(#parse_error_ident),
+            Action(#action_error_ident)
+        }
+    };
+
+    let handle_application_command_match_arms = fields.named.iter().map(|field| {
+        let Field { ty, ident, .. } = field;
+        let ident = ident.as_ref().expect("is named; has ident");
+        let variant = format_ident!("{}", ident.to_string().to_upper_camel_case());
+        quote! {
+            (#ty::NAME, #ty::COMMAND_TYPE) => {
+                #ty::parse_data(data)
+                    .map_err(#parse_error_ident::#variant)
+                    .map_err(#dispatch_error_ident::Parse)?
+                    .action(interaction)
+                    .await
+                    .map_err(#action_error_ident::#variant)
+                    .map_err(#dispatch_error_ident::Action)
+            }
+        }
+    });
+    let handle_application_command_impl = quote! {
+        impl #ident {
+            #vis async fn handle_application_command(
+                interaction: ::twilight_model::application::interaction::Interaction,
+                data: ::twilight_model::application::interaction::application_command::CommandData,
+            ) -> Result<(), #dispatch_error_ident> {
+                use ::infra::discord::command::Command;
+
+                match (data.name.as_str(), data.kind) {
+                    #(#handle_application_command_match_arms)*
+                    _ => Err(#dispatch_error_ident::UnknownCommand {
+                        name: data.name,
+                        kind: data.kind,
+                    })
+                }
+            }
+        }
+    };
+
     Ok(quote! {
         #assert_commands
         #register_struct
         #register_impl
+        #parse_error_enum
+        #action_error_enum
+        #dispatch_error_enum
+        #handle_application_command_impl
     })
 }
