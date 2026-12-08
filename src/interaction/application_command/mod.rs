@@ -272,3 +272,30 @@ async fn update_defer_embeds(
 
     Ok(())
 }
+
+mod derived {
+    use super::*;
+
+    #[derive(macros::Commands)]
+    pub struct Commands {
+        pub cloaker: CloakerCommand,
+        pub cloaker_user: CloakerUserCommand,
+        pub cloaker_message: CloakerMessageCommand,
+        pub config: ConfigCommand,
+        pub counter: CounterCommand,
+        pub counter_user: CounterUserCommand,
+        pub counter_message: CounterMessageCommand,
+        pub help: HelpCommand,
+        pub ranks: RanksCommand
+    }
+
+    static COMMANDS_REGISTER: LazyLock<CommandsRegister> = LazyLock::new(|| {
+        tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current()
+                .block_on(CommandsRegister::register(
+                    STATE.discord_client.interaction(APPLICATION_ID)
+                ))
+                .expect_report("could not register commands")
+        })
+    });
+}
