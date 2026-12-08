@@ -20,7 +20,7 @@ use super::{COMMANDS_REGISTER, HandleApplicationCommandError, TryFromInteraction
 use crate::interaction::message_component::custom_id::MessageComponentCustomId;
 use crate::{APPLICATION_ID, BOT_USER_ID, STATE};
 
-pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.config);
+pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.config.id);
 pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
     macros::command_mention![command ConfigCommand];
 

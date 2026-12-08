@@ -34,7 +34,7 @@ pub static TOPICS: &[&str] = &[
     "countering",
     "ranks"
 ];
-pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.help);
+pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.help.id);
 pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
     macros::command_mention![command HelpCommand];
 

@@ -3,7 +3,7 @@ use twilight_model::application::interaction::{Interaction, InteractionData, Int
 
 use crate::HandleDiscordEventError;
 use crate::interaction::application_command::{
-    HandleApplicationCommandError, handle_application_command
+    CommandsDispatchError, HandleApplicationCommandError, handle_application_command
 };
 use crate::interaction::application_command_autocomplete::{
     HandleApplicationCommandAutocompleteError, handle_application_command_autocomplete
@@ -73,6 +73,7 @@ pub enum HandleInteractionError {
     MessageComponent(HandleMessageComponentError),
     ModalSubmit(modal_submit::HandleModalSubmitError),
     ApplicationCommand(HandleApplicationCommandError),
+    ApplicationCommandDispatch(CommandsDispatchError),
     ApplicationCommandAutocomplete(HandleApplicationCommandAutocompleteError)
 }
 

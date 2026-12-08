@@ -31,7 +31,7 @@ use crate::interaction::defer;
 use crate::ranks::{self, Badges, CalculateRanksError, Ranks, Stats, Times};
 use crate::{APPLICATION_ID, STATE};
 
-pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.ranks);
+pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.ranks.id);
 pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
     macros::command_mention![command RanksCommand];
 

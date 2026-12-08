@@ -20,7 +20,7 @@ use crate::interaction::application_command::{
 use crate::interaction::{application_command, defer};
 use crate::takedown;
 
-pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.counter);
+pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.counter.id);
 pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
     macros::command_mention![command CounterCommand];
 

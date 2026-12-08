@@ -29,7 +29,7 @@ use crate::interaction::defer;
 use crate::takedown::{TakedownFail, TakedownSuccess, TakedownType};
 use crate::{APPLICATION_ID, BOT_USER_ID, STATE, takedown};
 
-pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.cloaker);
+pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.cloaker.id);
 pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
     macros::command_mention![command CloakerCommand];
 
