@@ -1,0 +1,3 @@
+[lint.rules]
+dotted-keys-out-of-order = "off" # keep keys grouped logically
+tables-out-of-order = "off" # keep tables grouped logically
