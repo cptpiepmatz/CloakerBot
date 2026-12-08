@@ -16,7 +16,7 @@ use infra::state::{State, StateDependencies};
 use infra::sync::{KeyLock, VolatileMap};
 use infra::util::cache::CacheUpdateEvent;
 use interaction::COMMANDS_REGISTER;
-use macros::{lazy_env, trim};
+use macros::{lazy_env, require, trim};
 use miette::IntoDiagnostic;
 use songbird::Songbird;
 use songbird::shards::TwilightMap;
@@ -28,6 +28,7 @@ use tracing::Instrument;
 use twilight_gateway::error::{ReceiveMessageError, ReceiveMessageErrorType};
 use twilight_model::gateway::Intents;
 use twilight_model::gateway::event::Event as DiscordEvent;
+use twilight_model::gateway::payload::incoming;
 use twilight_model::id::Id;
 use twilight_model::id::marker::{ApplicationMarker, GuildMarker, UserMarker};
 use twilight_model::oauth::scope;
@@ -239,6 +240,7 @@ impl HandleEventError {
 }
 
 impl Bot for CloakerBot {
+    type DiscordEventError = HandleDiscordEventError;
     type Event = CloakerEvent;
 
     fn event_name(event: &CloakerEvent) -> &'static str {
@@ -252,10 +254,10 @@ impl Bot for CloakerBot {
     }
 
     async fn handle_event(&self, event: BotEvent) {
-        async fn run(event: BotEvent) -> Result<(), HandleEventError> {
+        async fn run(bot: &CloakerBot, event: BotEvent) -> Result<(), HandleEventError> {
             match event {
                 BotEvent::Discord(event) => match event {
-                    Ok(event) => handle_discord_event(*event).await?,
+                    Ok(event) => bot.handle_discord_event(*event).await?,
                     Err(source) => HandleEventError::check_fatal(source)?
                 },
                 BotEvent::Custom(CloakerEvent::RandomCheck) => handle_random_check().await?,
@@ -269,11 +271,47 @@ impl Bot for CloakerBot {
             Ok(())
         }
 
-        if let Err(error) = run(event).await &&
+        if let Err(error) = run(self, event).await &&
             !matches!(error, HandleEventError::Discord(HandleDiscordEventError::Interaction(_)))
         {
             tracing::error!(?error, "event handling failed");
         }
+    }
+
+    async fn before_discord_event(
+        &self,
+        event: &DiscordEvent
+    ) -> Result<(), HandleDiscordEventError> {
+        STATE.songbird.process(event).await;
+        Ok(())
+    }
+
+    async fn handle_guild_delete(
+        &self,
+        deleted: incoming::GuildDelete
+    ) -> Result<(), HandleDiscordEventError> {
+        require!(deleted.unavailable != Some(true) else Ok(()));
+        let _lock = STATE.takedown_locks.lock(deleted.id).await;
+        STATE.database.remove_guild(deleted.id).await?;
+        tracing::info!(guild_id = %deleted.id, "removed persistent data for departed guild");
+        STATE.owner_notifications.lock().await.clear();
+        Ok(())
+    }
+
+    async fn handle_interaction_create(
+        &self,
+        event: incoming::InteractionCreate
+    ) -> Result<(), HandleDiscordEventError> {
+        handle_interaction(event.0).await?;
+        Ok(())
+    }
+
+    async fn handle_message_create(
+        &self,
+        event: incoming::MessageCreate
+    ) -> Result<(), HandleDiscordEventError> {
+        owner_notifications::on_message(&event).await?;
+        Ok(())
     }
 }
 
@@ -282,30 +320,6 @@ enum HandleDiscordEventError {
     Database(sqlx::Error),
     Interaction(HandleInteractionError),
     OwnerNotification(owner_notifications::OwnerNotificationError)
-}
-
-async fn handle_discord_event(event: DiscordEvent) -> Result<(), HandleDiscordEventError> {
-    STATE.songbird.process(&event).await;
-    match event {
-        // clear persistent data from this guild
-        DiscordEvent::GuildDelete(deleted) if deleted.unavailable != Some(true) => {
-            let _lock = STATE.takedown_locks.lock(deleted.id).await;
-            STATE.database.remove_guild(deleted.id).await?;
-            tracing::info!(guild_id = %deleted.id, "removed persistent data for departed guild");
-            STATE.owner_notifications.lock().await.clear();
-        }
-
-        // handle interactions
-        DiscordEvent::InteractionCreate(interaction_create) => {
-            handle_interaction(interaction_create.0).await?
-        }
-
-        DiscordEvent::MessageCreate(message) => owner_notifications::on_message(&message).await?,
-
-        _ => ()
-    }
-
-    Ok(())
 }
 
 type LazyString = LazyLock<String>;
