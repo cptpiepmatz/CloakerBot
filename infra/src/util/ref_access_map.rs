@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 /// # Examples
 ///
 /// ```
+/// use cloaker_bot_infra::util::ref_access_map::RefAccessMap;
+///
 /// let mut map = RefAccessMap::new();
 /// // Suppose `server1` and `server2` are hosted by `host1`
 /// map.insert("server1", "host1", "Host1Data");
@@ -23,7 +25,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// assert_eq!(map.ref_get(&"server1"), Some(&"Host1Data"));
 /// assert_eq!(map.acc_get(&"host1"), Some(&"Host1Data"));
-/// assert_eq!(map.acc_get(&"server2"), Some(&"Host1Data"));
+/// assert_eq!(map.ref_get(&"server2"), Some(&"Host1Data"));
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(into = "RefAccessStore<R, A, V>", from = "RefAccessStore<R, A, V>")]
