@@ -3,6 +3,9 @@
 FROM rust:bookworm AS dependencies
 WORKDIR /cloaker-bot
 
+# suppress unused dependency warnings across all build stages
+ENV RUSTFLAGS="-A unused-crate-dependencies"
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates cmake build-essential git pkg-config \
     && rm -rf /var/lib/apt/lists/*
