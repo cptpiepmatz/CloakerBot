@@ -8,6 +8,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+futures.workspace = true
 konst.workspace = true
 miette.workspace = true
 parking_lot.workspace = true

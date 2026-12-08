@@ -8,9 +8,10 @@ use std::time::Duration;
 use std::{io, iter};
 
 use derive_more::From;
-use futures::stream::{self, StreamExt, select};
+use futures::stream::StreamExt;
 use infra::diagnostics::panic::ExpectReport;
 use infra::diagnostics::{logging, panic};
+use infra::discord::bot::Bot;
 use infra::state::{State, StateDependencies};
 use infra::sync::{KeyLock, VolatileMap};
 use infra::util::cache::CacheUpdateEvent;
@@ -25,7 +26,6 @@ use tokio::sync::Mutex;
 use tokio_stream::wrappers::IntervalStream;
 use tracing::Instrument;
 use twilight_gateway::error::{ReceiveMessageError, ReceiveMessageErrorType};
-use twilight_gateway::{EventTypeFlags, StreamExt as TwilightStreamExt};
 use twilight_model::gateway::Intents;
 use twilight_model::gateway::event::Event as DiscordEvent;
 use twilight_model::id::Id;
@@ -184,44 +184,15 @@ async fn main() -> miette::Result<()> {
             .instrument(tracing::info_span!("linked_role_maintenance"))
     );
 
-    let discord_events = stream::unfold(shard, |mut shard| async {
-        shard
-            .next_event(EventTypeFlags::all())
-            .await
-            .map(|event| (BotEvent::Discord(event.map(Box::new)), shard))
-    });
-
     let random_check_interval = IntervalStream::new(tokio::time::interval(RANDOM_CHECK_EVERY))
-        .map(|_| BotEvent::RandomCheck);
+        .map(|_| CloakerEvent::RandomCheck);
 
-    let events = select(discord_events, random_check_interval);
-
-    let event_handler = tokio::spawn(async {
-        futures::pin_mut!(events);
-
-        loop {
-            match events.next().await {
-                None => return, // event stream ended
-                Some(event @ BotEvent::Discord(Err(_))) => handle_event(event).await,
-                Some(BotEvent::Discord(Ok(event))) if matches!(*event, DiscordEvent::Ready(_)) => {
-                    STATE.discord_cache.observe(&event);
-                    break;
-                }
-                _ => continue
-            }
-        }
-
-        tracing::info!("bot is ready");
-        while let Some(event) = events.next().await {
-            // update the cache in gateway order before dispatching concurrent
-            // handlers
-            if let Some(event) = cache_update(&event) {
-                tokio::spawn(handle_event(event).in_current_span());
-            }
-
-            tokio::spawn(handle_event(event).in_current_span());
-        }
-    });
+    let event_handler = tokio::spawn(infra::discord::bot::run(
+        &CloakerBot,
+        shard,
+        &state.discord_cache,
+        random_check_interval
+    ));
 
     tokio::select! {
         server = http_server => server.into_diagnostic()?.into_diagnostic()?,
@@ -233,20 +204,13 @@ async fn main() -> miette::Result<()> {
     Err(miette::miette!("a bot worker stopped unexpectedly"))
 }
 
-fn cache_update(event: &BotEvent) -> Option<BotEvent> {
-    let BotEvent::Discord(Ok(event)) = event
-    else {
-        return None;
-    };
+struct CloakerBot;
 
-    STATE.discord_cache.observe(event).map(BotEvent::CacheUpdate)
-}
+type BotEvent = infra::discord::bot::Event<CloakerEvent>;
 
 #[derive(Debug)]
-enum BotEvent {
-    Discord(Result<Box<DiscordEvent>, ReceiveMessageError>),
-    RandomCheck,
-    CacheUpdate(CacheUpdateEvent)
+enum CloakerEvent {
+    RandomCheck
 }
 
 #[derive(Debug, Error, From)]
@@ -274,32 +238,42 @@ impl HandleEventError {
     }
 }
 
-#[tracing::instrument(skip_all, fields(event_kind = match &event {
-    BotEvent::Discord(Ok(event)) => event.kind().name().unwrap_or("unknown"),
-    BotEvent::Discord(Err(_)) => "gateway_error",
-    BotEvent::RandomCheck => "random_check",
-    BotEvent::CacheUpdate(_) => "cache_update"
-}))]
-async fn handle_event(event: BotEvent) {
-    async fn run(event: BotEvent) -> Result<(), HandleEventError> {
-        match event {
-            BotEvent::Discord(event) => match event {
-                Ok(event) => handle_discord_event(*event).await?,
-                Err(source) => HandleEventError::check_fatal(source)?
-            },
-            BotEvent::RandomCheck => handle_random_check().await?,
-            BotEvent::CacheUpdate(update) => match update {
-                CacheUpdateEvent::VoiceChannelUpdate(update) => check_danger_zones(update).await?
-            }
-        }
+impl Bot for CloakerBot {
+    type Event = CloakerEvent;
 
-        Ok(())
+    fn event_name(event: &CloakerEvent) -> &'static str {
+        match event {
+            CloakerEvent::RandomCheck => "random_check"
+        }
     }
 
-    if let Err(error) = run(event).await &&
-        !matches!(error, HandleEventError::Discord(HandleDiscordEventError::Interaction(_)))
-    {
-        tracing::error!(?error, "event handling failed");
+    async fn ready(&self) {
+        tracing::info!("bot is ready");
+    }
+
+    async fn handle_event(&self, event: BotEvent) {
+        async fn run(event: BotEvent) -> Result<(), HandleEventError> {
+            match event {
+                BotEvent::Discord(event) => match event {
+                    Ok(event) => handle_discord_event(*event).await?,
+                    Err(source) => HandleEventError::check_fatal(source)?
+                },
+                BotEvent::Custom(CloakerEvent::RandomCheck) => handle_random_check().await?,
+                BotEvent::CacheUpdate(update) => match update {
+                    CacheUpdateEvent::VoiceChannelUpdate(update) => {
+                        check_danger_zones(update).await?
+                    }
+                }
+            }
+
+            Ok(())
+        }
+
+        if let Err(error) = run(event).await &&
+            !matches!(error, HandleEventError::Discord(HandleDiscordEventError::Interaction(_)))
+        {
+            tracing::error!(?error, "event handling failed");
+        }
     }
 }
 
