@@ -20,7 +20,7 @@ use twilight_util::builder::command::StringBuilder;
 use super::COMMANDS_REGISTER;
 use crate::assets::{COLORS, templates};
 use crate::interaction::application_command::{
-    HandleApplicationCommandError, TryFromInteractionError, cloaker, config, counter, ranks
+    CommandParseError, HandleApplicationCommandError, cloaker, config, counter, ranks
 };
 use crate::{APPLICATION_ID, BOT_USER_ID, STATE, assets};
 
@@ -52,7 +52,7 @@ pub enum HelpCommand {
 
 impl Command for HelpCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const DESCRIPTION: &str = "Explains CloakerBot features and configuration by topic.";
     const NAME: &str = "help";
@@ -77,7 +77,7 @@ impl Command for HelpCommand {
 
         let CommandOptionValue::String(selected) = &data.value
         else {
-            return Err(TryFromInteractionError::IncorrectFieldType {
+            return Err(CommandParseError::IncorrectFieldType {
                 command: Self::NAME.to_owned(),
                 field: String::from("topic"),
                 value: data.value
@@ -93,7 +93,7 @@ impl Command for HelpCommand {
             "random takedowns" => Ok(Self::RandomTakedowns),
             "countering" => Ok(Self::Countering),
             "ranks" => Ok(Self::Ranks),
-            _ => Err(TryFromInteractionError::IncorrectFieldValue {
+            _ => Err(CommandParseError::IncorrectFieldValue {
                 command: Self::NAME.to_owned(),
                 field: String::from("topic"),
                 value: data.value

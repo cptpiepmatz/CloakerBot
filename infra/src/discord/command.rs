@@ -12,6 +12,8 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::CommandMarker;
 use twilight_util::builder::command::CommandBuilder;
 
+pub mod parse;
+
 pub trait Command: Sized {
     const NAME: &str;
     const DESCRIPTION: &str = "";

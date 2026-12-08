@@ -11,7 +11,7 @@ use derive_more::From;
 use futures::stream::StreamExt;
 use infra::diagnostics::panic::ExpectReport;
 use infra::diagnostics::{logging, panic};
-use infra::discord::bot::Bot;
+use infra::discord::bot::{Bot, forward_handlers};
 use infra::state::{State, StateDependencies};
 use infra::sync::{KeyLock, VolatileMap};
 use infra::util::cache::CacheUpdateEvent;
@@ -26,6 +26,7 @@ use tokio::sync::Mutex;
 use tokio_stream::wrappers::IntervalStream;
 use tracing::Instrument;
 use twilight_gateway::error::{ReceiveMessageError, ReceiveMessageErrorType};
+use twilight_model::application::interaction::Interaction;
 use twilight_model::gateway::Intents;
 use twilight_model::gateway::event::Event as DiscordEvent;
 use twilight_model::gateway::payload::incoming;
@@ -35,7 +36,7 @@ use twilight_model::oauth::scope;
 
 use crate::data::Database;
 use crate::discord::emojis;
-use crate::interaction::{HandleInteractionError, handle_interaction};
+use crate::interaction::HandleInteractionError;
 use crate::takedown::PlannedTakedown;
 use crate::takedown::danger_zones::{CheckDangerZonesError, check_danger_zones};
 use crate::takedown::random::{CheckRandomError, handle_random_check};
@@ -242,6 +243,37 @@ impl HandleEventError {
 impl Bot for CloakerBot {
     type DiscordEventError = HandleDiscordEventError;
     type Event = CloakerEvent;
+    type InteractionError = HandleInteractionError;
+
+    forward_handlers! {
+        async fn handle_application_command(interaction: Interaction)
+            -> Self::InteractionError
+            => interaction::handle_application_command(interaction).await?;
+
+        async fn handle_application_command_autocomplete(interaction: Interaction)
+            -> Self::InteractionError
+            => interaction::handle_application_command_autocomplete(interaction).await?;
+
+        async fn handle_message_component(interaction: Interaction)
+            -> Self::InteractionError
+            => interaction::handle_message_component(interaction).await?;
+
+        async fn handle_modal_submit(interaction: Interaction)
+            -> Self::InteractionError
+            => interaction::handle_modal_submit(interaction).await?;
+
+        async fn handle_message_create(event: incoming::MessageCreate)
+            -> Self::DiscordEventError
+            => owner_notifications::on_message(&event).await?;
+
+        async fn handle_interaction_create(&self, event: incoming::InteractionCreate)
+            -> Self::DiscordEventError
+            => self.handle_interaction(event.0).await?;
+
+        async fn before_discord_event(event: &DiscordEvent)
+            -> Self::DiscordEventError
+            => STATE.songbird.process(event).await;
+    }
 
     fn event_name(event: &CloakerEvent) -> &'static str {
         match event {
@@ -278,14 +310,6 @@ impl Bot for CloakerBot {
         }
     }
 
-    async fn before_discord_event(
-        &self,
-        event: &DiscordEvent
-    ) -> Result<(), HandleDiscordEventError> {
-        STATE.songbird.process(event).await;
-        Ok(())
-    }
-
     async fn handle_guild_delete(
         &self,
         deleted: incoming::GuildDelete
@@ -295,22 +319,6 @@ impl Bot for CloakerBot {
         STATE.database.remove_guild(deleted.id).await?;
         tracing::info!(guild_id = %deleted.id, "removed persistent data for departed guild");
         STATE.owner_notifications.lock().await.clear();
-        Ok(())
-    }
-
-    async fn handle_interaction_create(
-        &self,
-        event: incoming::InteractionCreate
-    ) -> Result<(), HandleDiscordEventError> {
-        handle_interaction(event.0).await?;
-        Ok(())
-    }
-
-    async fn handle_message_create(
-        &self,
-        event: incoming::MessageCreate
-    ) -> Result<(), HandleDiscordEventError> {
-        owner_notifications::on_message(&event).await?;
         Ok(())
     }
 }

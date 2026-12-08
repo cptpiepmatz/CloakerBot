@@ -16,7 +16,7 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::CommandMarker;
 use twilight_util::builder::InteractionResponseDataBuilder;
 
-use super::{COMMANDS_REGISTER, HandleApplicationCommandError, TryFromInteractionError};
+use super::{COMMANDS_REGISTER, CommandParseError, HandleApplicationCommandError};
 use crate::interaction::message_component::custom_id::MessageComponentCustomId;
 use crate::{APPLICATION_ID, BOT_USER_ID, STATE};
 
@@ -54,7 +54,7 @@ fn section(title: &str, description: &str, custom_id: MessageComponentCustomId) 
 
 impl Command for ConfigCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const DEFAULT_PERMISSIONS: Option<Permissions> = Some(Permissions::MANAGE_GUILD);
     const DESCRIPTION: &str = "Configure the CloakerBot.";

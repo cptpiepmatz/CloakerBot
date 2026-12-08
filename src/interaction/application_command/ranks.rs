@@ -24,9 +24,7 @@ use twilight_util::builder::command::UserBuilder;
 use super::COMMANDS_REGISTER;
 use crate::assets::graphics::user_rank::BANNER;
 use crate::discord::emojis::EMOJIS_REGISTER;
-use crate::interaction::application_command::{
-    HandleApplicationCommandError, TryFromInteractionError
-};
+use crate::interaction::application_command::{CommandParseError, HandleApplicationCommandError};
 use crate::interaction::defer;
 use crate::ranks::{self, Badges, CalculateRanksError, Ranks, Stats, Times};
 use crate::{APPLICATION_ID, STATE};
@@ -42,7 +40,7 @@ pub struct RanksCommand {
 
 impl Command for RanksCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const DESCRIPTION: &str = "Show off your takedown stats in a rank profile.";
     const NAME: &str = "ranks";
@@ -62,14 +60,14 @@ impl Command for RanksCommand {
             match (name.as_str(), value) {
                 ("user", CommandOptionValue::User(u)) => user = Some(u),
                 ("user", value) => {
-                    return Err(TryFromInteractionError::IncorrectFieldType {
+                    return Err(CommandParseError::IncorrectFieldType {
                         command: Self::NAME.into(),
                         field: name,
                         value
                     });
                 }
                 (_, _) => {
-                    return Err(TryFromInteractionError::UnknownField {
+                    return Err(CommandParseError::UnknownField {
                         command: Self::NAME.into(),
                         field: name
                     });
@@ -83,7 +81,7 @@ impl Command for RanksCommand {
     async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
         let guild_id = interaction.guild_id.ok_or(RanksActionError::NotInGuild)?;
         let author_id = interaction.author_id().ok_or(RanksActionError::NoAuthor)?;
-        defer::ephemeral(&interaction).await?;
+        defer::ephemeral(STATE.discord_client.interaction(APPLICATION_ID), &interaction).await?;
 
         let user_id = self.user_id.unwrap_or(author_id);
         let member = STATE.discord_client.guild_member(guild_id, user_id).await?.model().await?;

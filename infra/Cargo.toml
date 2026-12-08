@@ -10,6 +10,7 @@ edition.workspace = true
 [dependencies]
 futures.workspace = true
 konst.workspace = true
+macros.workspace = true
 miette.workspace = true
 parking_lot.workspace = true
 reqwest.workspace = true
@@ -25,6 +26,7 @@ twilight-http.workspace = true
 twilight-mention.workspace = true
 twilight-model.workspace = true
 twilight-util.workspace = true
+twilight-validate.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

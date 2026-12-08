@@ -1,64 +1,22 @@
 use derive_more::From;
-use twilight_model::application::interaction::{Interaction, InteractionData, InteractionType};
 
-use crate::HandleDiscordEventError;
 use crate::interaction::application_command::{
-    CommandsDispatchError, HandleApplicationCommandError, handle_application_command
+    CommandsDispatchError, HandleApplicationCommandError
 };
-use crate::interaction::application_command_autocomplete::{
-    HandleApplicationCommandAutocompleteError, handle_application_command_autocomplete
-};
-use crate::interaction::message_component::{
-    HandleMessageComponentError, handle_message_component
-};
+use crate::interaction::application_command_autocomplete::HandleApplicationCommandAutocompleteError;
+use crate::interaction::message_component::HandleMessageComponentError;
 
 mod application_command;
 mod application_command_autocomplete;
 pub(crate) mod message_component;
 mod modal_submit;
 
+pub(crate) use application_command::handle_application_command;
 pub use application_command::{COMMANDS_REGISTER, CommandsRegister};
-
-#[derive(Debug, From)]
-pub struct DeferError(twilight_http::Error);
-
-pub mod defer {
-    use twilight_model::application::interaction::Interaction;
-    use twilight_model::channel::message::MessageFlags;
-    use twilight_model::http::interaction::{
-        InteractionResponse, InteractionResponseData, InteractionResponseType
-    };
-    use twilight_util::builder::InteractionResponseDataBuilder;
-
-    use super::DeferError;
-    use crate::{APPLICATION_ID, STATE};
-
-    pub async fn public(interaction: &Interaction) -> Result<(), DeferError> {
-        respond(interaction, None).await
-    }
-
-    pub async fn ephemeral(interaction: &Interaction) -> Result<(), DeferError> {
-        let data = InteractionResponseDataBuilder::new().flags(MessageFlags::EPHEMERAL).build();
-        respond(interaction, Some(data)).await
-    }
-
-    async fn respond(
-        interaction: &Interaction,
-        data: Option<InteractionResponseData>
-    ) -> Result<(), DeferError> {
-        let response = InteractionResponse {
-            kind: InteractionResponseType::DeferredChannelMessageWithSource,
-            data
-        };
-        STATE
-            .discord_client
-            .interaction(APPLICATION_ID)
-            .create_response(interaction.id, interaction.token.as_str(), &response)
-            .await?;
-
-        Ok(())
-    }
-}
+pub(crate) use application_command_autocomplete::handle_application_command_autocomplete;
+pub use infra::discord::interaction::defer::{self, DeferError};
+pub(crate) use message_component::handle_message_component;
+pub(crate) use modal_submit::handle_modal_submit;
 
 pub mod command_mentions {
     pub use super::application_command::cloaker::MENTION as CLOAKER;
@@ -75,42 +33,4 @@ pub enum HandleInteractionError {
     ApplicationCommand(HandleApplicationCommandError),
     ApplicationCommandDispatch(CommandsDispatchError),
     ApplicationCommandAutocomplete(HandleApplicationCommandAutocompleteError)
-}
-
-#[tracing::instrument(skip_all, fields(
-    interaction_id = %interaction.id,
-    guild_id = interaction.guild_id.map(|id| id.get()),
-    user_id = interaction.author_id().map(|id| id.get()),
-    interaction_kind = ?interaction.kind,
-    command_name,
-    component_id,
-    modal_id
-), err(Debug))]
-pub async fn handle_interaction(interaction: Interaction) -> Result<(), HandleInteractionError> {
-    let span = tracing::Span::current();
-    match interaction.data.as_ref() {
-        Some(InteractionData::ApplicationCommand(data)) => {
-            span.record("command_name", data.name.as_str());
-        }
-        Some(InteractionData::MessageComponent(data)) => {
-            span.record("component_id", data.custom_id.as_str());
-        }
-        Some(InteractionData::ModalSubmit(data)) => {
-            span.record("modal_id", data.custom_id.as_str());
-        }
-        _ => {}
-    }
-    tracing::debug!("handling interaction");
-    match interaction.kind {
-        InteractionType::MessageComponent => handle_message_component(interaction).await?,
-        InteractionType::ModalSubmit => modal_submit::handle_modal_submit(interaction).await?,
-        InteractionType::ApplicationCommand => handle_application_command(interaction).await?,
-        InteractionType::ApplicationCommandAutocomplete => {
-            handle_application_command_autocomplete(interaction).await?
-        }
-
-        _ => ()
-    }
-
-    Ok(())
 }

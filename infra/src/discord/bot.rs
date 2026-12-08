@@ -1,7 +1,9 @@
 use futures::stream::{self, Stream, StreamExt, select};
+pub use macros::forward_bot_event_handlers as forward_handlers;
 use tracing::Instrument;
 use twilight_gateway::error::ReceiveMessageError;
 use twilight_gateway::{EventTypeFlags, Shard, StreamExt as TwilightStreamExt};
+use twilight_model::application::interaction::Interaction;
 use twilight_model::gateway::CloseFrame;
 use twilight_model::gateway::event::Event as DiscordEvent;
 use twilight_model::gateway::payload::incoming;
@@ -71,6 +73,7 @@ pub enum Event<E> {
 pub trait Bot: Send + Sync + 'static {
     type Event: Send + 'static;
     type DiscordEventError: std::fmt::Debug + Send;
+    type InteractionError: std::fmt::Debug + Send;
 
     /// Returns a short snake_case name for tracing, such as `random_check`.
     fn event_name(event: &Self::Event) -> &'static str;
@@ -78,6 +81,45 @@ pub trait Bot: Send + Sync + 'static {
     fn ready(&self) -> impl Future<Output = ()> + Send;
 
     fn handle_event(&self, event: Event<Self::Event>) -> impl Future<Output = ()> + Send;
+
+    fn handle_interaction(
+        &self,
+        interaction: Interaction
+    ) -> impl Future<Output = Result<(), Self::InteractionError>> + Send {
+        super::interaction::handle_interaction(self, interaction)
+    }
+
+    fn handle_application_command(
+        &self,
+        interaction: Interaction
+    ) -> impl Future<Output = Result<(), Self::InteractionError>> + Send {
+        let _ = interaction;
+        async { Ok(()) }
+    }
+
+    fn handle_application_command_autocomplete(
+        &self,
+        interaction: Interaction
+    ) -> impl Future<Output = Result<(), Self::InteractionError>> + Send {
+        let _ = interaction;
+        async { Ok(()) }
+    }
+
+    fn handle_message_component(
+        &self,
+        interaction: Interaction
+    ) -> impl Future<Output = Result<(), Self::InteractionError>> + Send {
+        let _ = interaction;
+        async { Ok(()) }
+    }
+
+    fn handle_modal_submit(
+        &self,
+        interaction: Interaction
+    ) -> impl Future<Output = Result<(), Self::InteractionError>> + Send {
+        let _ = interaction;
+        async { Ok(()) }
+    }
 
     /// Runs before dispatching a Discord event to its specific handler.
     fn before_discord_event(

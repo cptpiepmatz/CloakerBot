@@ -14,11 +14,9 @@ use twilight_model::id::marker::CommandMarker;
 
 use super::COMMANDS_REGISTER;
 use crate::assets::templates;
-use crate::interaction::application_command::{
-    HandleApplicationCommandError, TryFromInteractionError
-};
+use crate::interaction::application_command::{CommandParseError, HandleApplicationCommandError};
 use crate::interaction::{application_command, defer};
-use crate::takedown;
+use crate::{APPLICATION_ID, STATE, takedown};
 
 pub static ID: LazyLock<Id<CommandMarker>> = LazyLock::new(|| COMMANDS_REGISTER.counter.id);
 pub static MENTION: LazyLock<MentionFormat<CommandMention>> =
@@ -28,7 +26,7 @@ pub struct CounterCommand;
 
 impl Command for CounterCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const DESCRIPTION: &str = "Counter an incoming takedown.";
     const NAME: &str = "counter";
@@ -41,7 +39,7 @@ impl Command for CounterCommand {
         let guild_id = interaction.guild_id.ok_or(CounterActionError::NotInGuild)?;
         let author_id = interaction.author_id().ok_or(CounterActionError::NoAuthor)?;
         let result = takedown::counter::counter(guild_id, author_id);
-        defer::ephemeral(&interaction).await?;
+        defer::ephemeral(STATE.discord_client.interaction(APPLICATION_ID), &interaction).await?;
 
         let content = match result {
             Ok(target_id) => templates::counter::success(
@@ -52,7 +50,12 @@ impl Command for CounterCommand {
             Err(()) => templates::counter::miss(crate::assets::QUOTES.counter.miss).to_string()
         };
 
-        application_command::update_defer_msg(&interaction, &content).await?;
+        application_command::update_defer_msg(
+            STATE.discord_client.interaction(APPLICATION_ID),
+            &interaction,
+            &content
+        )
+        .await?;
 
         Ok(())
     }
@@ -66,7 +69,7 @@ pub struct CounterUserCommand(CounterCommand);
 
 impl Command for CounterUserCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const COMMAND_TYPE: CommandType = CommandType::User;
     const NAME: &str = CounterCommand::NAME;
@@ -88,7 +91,7 @@ pub struct CounterMessageCommand(CounterCommand);
 
 impl Command for CounterMessageCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const COMMAND_TYPE: CommandType = CommandType::Message;
     const NAME: &str = CounterCommand::NAME;

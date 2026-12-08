@@ -23,7 +23,7 @@ use twilight_util::builder::command::UserBuilder;
 use super::COMMANDS_REGISTER;
 use crate::assets::templates::cloaker;
 use crate::interaction::application_command::{
-    HandleApplicationCommandError, TryFromInteractionError, update_defer_msg
+    CommandParseError, HandleApplicationCommandError, update_defer_msg
 };
 use crate::interaction::defer;
 use crate::takedown::{TakedownFail, TakedownSuccess, TakedownType};
@@ -40,7 +40,7 @@ pub struct CloakerCommand {
 
 impl Command for CloakerCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const DEFAULT_PERMISSIONS: Option<Permissions> = Some(Permissions::MOVE_MEMBERS);
     const DESCRIPTION: &str = "Take down your friends!";
@@ -57,7 +57,7 @@ impl Command for CloakerCommand {
     async fn action(self, interaction: Interaction) -> Result<(), HandleApplicationCommandError> {
         let guild_id = interaction.guild_id.ok_or(CloakerActionError::NotInGuild)?;
         let author_id = interaction.author_id().ok_or(CloakerActionError::NoAuthor)?;
-        defer::ephemeral(&interaction).await?;
+        defer::ephemeral(STATE.discord_client.interaction(APPLICATION_ID), &interaction).await?;
 
         let content = match takedown::takedown(self.target_id, guild_id, TakedownType::Called {
             caller_id: author_id
@@ -99,7 +99,8 @@ impl Command for CloakerCommand {
             .to_string()
         };
 
-        update_defer_msg(&interaction, &content).await?;
+        update_defer_msg(STATE.discord_client.interaction(APPLICATION_ID), &interaction, &content)
+            .await?;
         Ok(())
     }
 
@@ -111,7 +112,7 @@ impl Command for CloakerCommand {
                 "target" => match value {
                     CommandOptionValue::User(u) => target = Some(u),
                     value => {
-                        return Err(TryFromInteractionError::IncorrectFieldType {
+                        return Err(CommandParseError::IncorrectFieldType {
                             command: Self::NAME.into(),
                             field: name,
                             value
@@ -119,7 +120,7 @@ impl Command for CloakerCommand {
                     }
                 },
                 _n => {
-                    return Err(TryFromInteractionError::UnknownField {
+                    return Err(CommandParseError::UnknownField {
                         command: Self::NAME.into(),
                         field: name
                     });
@@ -138,7 +139,7 @@ impl Command for CloakerCommand {
         }
 
         match target {
-            None => Err(TryFromInteractionError::MissingField {
+            None => Err(CommandParseError::MissingField {
                 command: Self::NAME.into(),
                 field: "target".into()
             }),
@@ -151,7 +152,7 @@ pub struct CloakerUserCommand(CloakerCommand);
 
 impl Command for CloakerUserCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const COMMAND_TYPE: CommandType = CommandType::User;
     const DEFAULT_PERMISSIONS: Option<Permissions> = CloakerCommand::DEFAULT_PERMISSIONS;
@@ -174,7 +175,7 @@ pub struct CloakerMessageCommand(CloakerCommand);
 
 impl Command for CloakerMessageCommand {
     type ActionError = HandleApplicationCommandError;
-    type ParseError = TryFromInteractionError;
+    type ParseError = CommandParseError;
 
     const COMMAND_TYPE: CommandType = CommandType::Message;
     const DEFAULT_PERMISSIONS: Option<Permissions> = CloakerCommand::DEFAULT_PERMISSIONS;

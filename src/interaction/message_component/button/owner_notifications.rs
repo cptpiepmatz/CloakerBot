@@ -23,7 +23,7 @@ async fn set_allowance(
     allow_dms: bool
 ) -> Result<(), HandleMessageComponentError> {
     let owner_id = interaction.author_id().ok_or(HandleMessageComponentError::NoAuthor)?;
-    defer::public(&interaction).await?;
+    defer::public(STATE.discord_client.interaction(APPLICATION_ID), &interaction).await?;
 
     {
         let mut notifications = STATE.owner_notifications.lock().await;
