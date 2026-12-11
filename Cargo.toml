@@ -23,7 +23,7 @@ check-cfg = ["cfg(prod)"]
 
 [workspace]
 members = ["infra", "macros", "macros/proc"]
-package.version = "3.0.1"
+package.version = "3.1.0"
 package.edition = "2024"
 package.rust-version = "1.95.0"
 package.license-file = "LICENSE"
