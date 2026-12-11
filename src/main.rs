@@ -148,6 +148,7 @@ async fn main() -> miette::Result<()> {
     logging::init(DEFAULT_LOG_FILTER).into_diagnostic()?;
     tracing::info!("starting cloakerbot");
 
+    #[allow(deprecated, reason = "post quantum should not be an issue yet")]
     rustls::crypto::ring::default_provider()
         .install_default()
         .map_err(|_| miette::miette!("could not select the TLS crypto provider"))?;
